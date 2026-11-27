@@ -222,6 +222,12 @@ services:
       # .env names as when the web container took them, so existing instances keep working.
       GIPHY_API_KEY: ${STRAFE_GIPHY_API_KEY:-}
       HEYPSTER_API_KEY: ${STRAFE_HEYPSTER_API_KEY:-}
+      # Connections on profiles. Domain, fediverse and Bluesky need nothing; GitHub and
+      # Discord only with the operator's own OAuth app (.env.example "Connections").
+      CONNECTIONS_GITHUB_CLIENT_ID: ${CONNECTIONS_GITHUB_CLIENT_ID:-}
+      CONNECTIONS_GITHUB_CLIENT_SECRET: ${CONNECTIONS_GITHUB_CLIENT_SECRET:-}
+      CONNECTIONS_DISCORD_CLIENT_ID: ${CONNECTIONS_DISCORD_CLIENT_ID:-}
+      CONNECTIONS_DISCORD_CLIENT_SECRET: ${CONNECTIONS_DISCORD_CLIENT_SECRET:-}
       # Image proxy for the pictures in bots' embeds (README "Image proxy"): fetched by the
       # API once, cached in Nebula's media-cache/, served under /api/media/.
       MEDIA_PROXY: ${MEDIA_PROXY:-true}

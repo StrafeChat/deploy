@@ -757,6 +757,12 @@ takes effect where the instance that has to act on it is new enough.
 | Bridge notices (`bridge_created` / `bridge_deleted`) | Not sent | Stored like any system message; an older client shows a generic notice |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
+For connections (the accounts elsewhere on people's profiles) the two sides are the account's
+home and the instance showing its profile, which asks the home `POST /users/connections` with
+the viewer; the home answers with what that viewer may see and nothing is copied. With an
+older home the route is missing and the profile shows no connections; an older viewing
+instance never asks.
+
 For account deletion the two sides are the deleted account's home and every other instance:
 
 | Behaviour | With an older peer receiving | With an older home sending |
