@@ -666,6 +666,41 @@ encrypted room or on a message that is not a bot's. The origin refuses a mirror'
 write with the local `400 invalid_embed` and its `path`; a relayed list that fails is dropped
 and the rest of the message kept. An instance from before embeds sends none and ignores them.
 
+### Webhook messages
+
+A space's room webhooks live on its origin (the token URL is the origin's). A message one
+posts relays on `POST /rooms/messages` and in history, pin and search pages with no `sender`
+and two optional fields: `webhook` (`{id, name}`: the webhook's id on the origin and its
+name) and `masquerade` (`{kind: "webhook", name, avatar}`: the name it posted as and the
+avatar's source URL). A mirror accepts such a message only from the channel's origin and
+never into a room it holds end-to-end encrypted, stores it under the webhook's id (as both
+`sender_id` and `webhook_id`, so it never resolves to a user), holds the name to its own
+reserved list (a name that fails becomes "Webhook", the message is kept) and serves the
+avatar through its own image proxy. Edits keep the identity (`PATCH /rooms/messages` carries
+none); deletes are as for any message. Managing webhooks is the origin's alone for now: a
+mirror refuses `POST /rooms/:id/webhooks` with `409 managed_on_origin`.
+
+### Bridged messages
+
+Bridges (masquerade: a bot copying a room to and from another platform, posting as the people
+there) live on the space's origin too, driven by a bot that is a member. A bridged message
+relays with the bot as `sender` and `masquerade` of kind `bridge`: `{kind, name, avatar,
+colour?, bridge: {id, name, platform, platform_name?, puppet_id, external_bot?,
+profile_url?}}` - the origin's bridge id and the puppet (the bridged person's stable id on
+that bridge), never their id on the other platform. A mirror keeps the masquerade only from
+the channel's origin and only in a room it holds in plaintext, holds the name to its own
+reserved list (a name that fails becomes "Bridged user") and serves the avatar through its
+own image proxy; anything else and the message is stored as the bot's. A bridged person's
+reaction relays on `/rooms/reactions` (and `/delete`) with `puppet: {bridge_id, puppet_id,
+name, avatar?, platform, platform_name?}` in place of `user`, accepted only from the origin;
+the mirror stores it under the puppet id and remembers the name for its reactor lists. The
+`bridge_created` / `bridge_deleted` notices are ordinary system messages. What a mirror does
+not get yet: the rooms' bridge summaries (its rooms show no "Bridged" badge, the notice is
+the only sign) and management, which is the origin's alone (`409 managed_on_origin`).
+Members of other instances are left out of every bridge's feed - their own instance's
+privacy settings cannot be read from the origin, so their messages are never copied out
+until consent forwarding exists.
+
 ### Discover across instances
 
 Every instance serves the spaces it lists at `GET /discover` and asks each peer for theirs
@@ -716,6 +751,11 @@ takes effect where the instance that has to act on it is new enough.
 | Automod and birthday settings cross; its members get birthday greetings | Not sent, so the mirror has no birthday room and greets nobody | Ignored, with the same result, as before |
 | A mirror shows refusals properly | Automod and similar refusals arrive as `500`, which a current mirror reads as the origin being unreachable: `502` | Status and reason pass through; the extra fields are ignored |
 | Notices name people and threads (`system_payload` ids) | Plain ids stay as they came and read "Someone" | Stores the FIDs verbatim, with the same result |
+| A room webhook's messages appear (`webhook` + `masquerade`, no `sender`; only ever from the space's origin, which holds its webhooks) | Not sent: an older origin has no webhooks | Refused (`400`, no sender): they do not appear there, live or in history pages |
+| A bridged message shows the bridged person (`masquerade.kind = "bridge"` beside the bot's `sender`) | Not sent: an older origin has no bridges | Ignored: shown as the bot that drives the bridge |
+| A bridged person's reactions (`puppet` in place of `user` on `/rooms/reactions`) | Not sent | Refused (no user): its counts miss them |
+| Bridge notices (`bridge_created` / `bridge_deleted`) | Not sent | Stored like any system message; an older client shows a generic notice |
+| Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For account deletion the two sides are the deleted account's home and every other instance:
 
