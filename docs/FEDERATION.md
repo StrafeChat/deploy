@@ -680,6 +680,36 @@ avatar through its own image proxy. Edits keep the identity (`PATCH /rooms/messa
 none); deletes are as for any message. Managing webhooks is the origin's alone for now: a
 mirror refuses `POST /rooms/:id/webhooks` with `409 managed_on_origin`.
 
+### Announcement rooms and forwards
+
+An announcement room (`announcement: true` on its room, which travels on the space snapshot
+and room updates) is a text room other spaces follow; what someone publishes reaches them. The
+instance hosting the room keeps who follows it. A follow is a follower webhook in the
+following room, which lives with that room's space: on the follower's own instance. When
+someone follows a room of a space their instance mirrors, it makes the webhook and registers
+it with the host: `POST /announcements/follow {room, user, webhook}` (the host checks the
+user can see the room and is the requester's own; refused, the webhook is removed again).
+Deleting the webhook sends `POST /announcements/unfollow {room, webhook}`.
+
+Publishing is done on the host; a mirror's member asks with `POST /spaces/crosspost {room,
+message, user}`. The host sends each follower instance one `POST /announcements/deliver
+{op, room, space, message, space_name, room_name, icon, content, embeds, attachments,
+webhooks}`: `op` is `create`, `update` (the original was edited), `delete` (it was deleted)
+or `gone` (the room stopped being an announcement room, or was deleted: remove these
+follower webhooks). `content` has its mentions already written out as names; the embeds are
+in wire form. The receiver posts or changes copies only through follower webhooks that follow
+that room on that host, never anyone else's, and serves the icon through its own image proxy.
+Copies are ordinary webhook messages in the following room and reach that room's own
+mirrors as such, with `masquerade.kind: "follow"`.
+
+A message's `flags` (1 published, 2 a published copy, 16384 a forward), its `reference`
+(`{type, space, room, message}`, the original as its host names it) and a forward's
+`snapshot` travel on `MessageEvent`; an edit relay carries `flags`, from which a mirror takes
+only the published bit. A forward into a channel hosted elsewhere is built by the sender's
+own instance from what its user could read, and travels on `POST /spaces/messages` as
+`snapshot` + `reference`. Forwards into end-to-end encrypted rooms are inside the ciphertext
+and nothing on the wire knows them.
+
 ### Bridged messages
 
 Bridges (masquerade: a bot copying a room to and from another platform, posting as the people
@@ -755,6 +785,8 @@ takes effect where the instance that has to act on it is new enough.
 | A bridged message shows the bridged person (`masquerade.kind = "bridge"` beside the bot's `sender`) | Not sent: an older origin has no bridges | Ignored: shown as the bot that drives the bridge |
 | A bridged person's reactions (`puppet` in place of `user` on `/rooms/reactions`) | Not sent | Refused (no user): its counts miss them |
 | Bridge notices (`bridge_created` / `bridge_deleted`) | Not sent | Stored like any system message; an older client shows a generic notice |
+| Announcement rooms (`announcement` on rooms, `/spaces/crosspost`, `/announcements/*`) | Not sent: an older origin has no announcement rooms; following or publishing from the mirror answers `404` | Ignored: the room shows as a plain room there, nobody on it can follow or publish, and deliveries to it are refused (`404`) and dropped after the outbox's retries |
+| Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For connections (the accounts elsewhere on people's profiles) the two sides are the account's
