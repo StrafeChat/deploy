@@ -89,6 +89,7 @@ Every setting is optional. In `deploy/.env` (passed through by `docker-compose.y
 | `PUSH_ALLOWED_HOSTS` | empty | Comma-separated push hosts (subdomains included). When set, other endpoints are refused at subscribe time (400) and at send time. |
 | `PUSH_ALLOW_INSECURE` | `false` | **Development only.** Allows `http://` endpoints and private/loopback addresses. |
 | `PUSH_WORKERS` | `4` | Delivery goroutines per API process. |
+| `PUSH_LOCAL_GATEWAY` | `https://<DOMAIN>/push=http://pushgateway:4020/push` in this compose file | `<public URL>=<internal URL>` pairs, comma-separated: pushes to endpoints under a public URL go to the internal address instead, for a push gateway running beside the instance. The VAPID audience stays the public origin. |
 
 To pin a key (for example when moving an instance and wanting existing registrations to keep
 working without the apps re-registering):
@@ -130,6 +131,11 @@ The compose file has it as an optional profile, routed by Caddy at `https://<DOM
    `COMPOSE_PROFILES` (comma-separated, e.g. `COMPOSE_PROFILES=mail,pushgateway`).
 3. `docker compose up -d --build pushgateway caddy`, then
    `curl https://<DOMAIN>/push/healthz` answers `ok` and `platforms: fcm`.
+
+The API on the same machine delivers to the gateway's container directly
+(`PUSH_LOCAL_GATEWAY`, set by the compose file to `https://<DOMAIN>/push=http://pushgateway:4020/push`):
+many servers cannot reach their own public address from inside a container, and every push
+would time out. Other instances reach it through `https://<DOMAIN>/push` like anyone else.
 
 Build the app with `EXPO_PUBLIC_PUSH_GATEWAY=https://<DOMAIN>/push` (the default for the
 official build). The instance itself still needs nothing: it pushes to whatever endpoint the

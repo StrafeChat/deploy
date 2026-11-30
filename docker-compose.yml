@@ -217,6 +217,10 @@ services:
       PUSH_VAPID_SUBJECT: ${PUSH_VAPID_SUBJECT:-https://${DOMAIN}}
       PUSH_ALLOWED_HOSTS: ${PUSH_ALLOWED_HOSTS:-}
       PUSH_WORKERS: ${PUSH_WORKERS:-4}
+      # The push gateway profile's own endpoints (https://<DOMAIN>/push/...) are delivered to
+      # its container directly: a server often cannot reach its own public address from
+      # inside a container. Inert without the profile - no device registers there then.
+      PUSH_LOCAL_GATEWAY: ${PUSH_LOCAL_GATEWAY:-https://${DOMAIN}/push=http://pushgateway:4020/push}
       # GIF picker. The API calls GIPHY/Heypster itself (GET /gifs/*), so the keys stay on
       # this host and searches come from the instance rather than each user's browser. Same
       # .env names as when the web container took them, so existing instances keep working.
