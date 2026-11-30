@@ -16,7 +16,7 @@ see, what an operator configures (very little), and how to tell what went wrong.
   only the receiving device holds. The relays in between see an opaque blob of one of four
   sizes, and when it was sent.
 - The API needs outbound HTTPS to the push services devices use (the app's push gateway,
-  e.g. `push.strafe.chat`, or a UnifiedPush server such as `ntfy.sh`).
+  e.g. `app.strafe.chat/push` for the official app, or a UnifiedPush server such as `ntfy.sh`).
 
 ## Pieces
 
@@ -110,12 +110,30 @@ The schema is migration `equinox/migrations/049_push_subscriptions.cql` (`push_s
 
 The Apple/Google hop belongs to whoever **publishes the app build**, because only they hold
 that build's APNs key and Firebase credentials. The official Strafe build is configured for
-`https://push.strafe.chat`; anyone who builds and publishes their own app runs their own
-gateway (`equinox/cmd/pushgateway`) - see the next section.
+`https://app.strafe.chat/push` (the Firebase project `strafe-a0e5d`); anyone who builds and
+publishes their own app runs their own gateway (`equinox/cmd/pushgateway`) - see the next
+section.
 
 ## Running a push gateway
 
 Only for people who **publish an app build**. Instance operators can skip this section.
+
+### With this deployment
+
+The compose file has it as an optional profile, routed by Caddy at `https://<DOMAIN>/push`:
+
+1. Put the build's Firebase service-account JSON (*Project settings → Service accounts →
+   Generate new private key* in the Firebase console) at `secrets/firebase-service-account.json`
+   beside `docker-compose.yml`. `secrets/` is gitignored and mounted read-only.
+2. In `.env`: `PUSHGW_SEAL_KEY=` the output of `openssl rand -base64 32`,
+   `PUSHGW_FCM_CREDENTIALS=/secrets/firebase-service-account.json`, and `pushgateway` added to
+   `COMPOSE_PROFILES` (comma-separated, e.g. `COMPOSE_PROFILES=mail,pushgateway`).
+3. `docker compose up -d --build pushgateway caddy`, then
+   `curl https://<DOMAIN>/push/healthz` answers `ok` and `platforms: fcm`.
+
+Build the app with `EXPO_PUBLIC_PUSH_GATEWAY=https://<DOMAIN>/push` (the default for the
+official build). The instance itself still needs nothing: it pushes to whatever endpoint the
+devices registered, this gateway included.
 
 `pushgateway` is a small stateless relay in the equinox image (`/app/pushgateway`): standard
 Web Push in, Firebase Cloud Messaging (Android) or APNs (iOS) out. It stores nothing. A
@@ -179,7 +197,7 @@ endpoints can be a few kilobytes long, so allow long request lines. No CORS is n
 ### Pointing an app build at a gateway
 
 The app reads its gateway from `EXPO_PUBLIC_PUSH_GATEWAY` when it is built (default
-`https://push.strafe.chat`; see `mobile/app.config.js`). A build published under another
+`https://app.strafe.chat/push`; see `mobile/app.config.js`). A build published under another
 bundle id or Firebase project needs its own gateway with those credentials. Instances need
 no change: they follow whatever endpoint each device registers.
 

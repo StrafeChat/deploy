@@ -346,6 +346,33 @@ services:
       ADMIN_KEY: ${CAP_ADMIN_KEY:-}
       REDIS_URL: redis://redis:6379/3
 
+  # The push gateway, for whoever PUBLISHES an app build - an instance does not need it (see
+  # docs/PUSH.md). It relays the Web Push an instance sends to Firebase (Android) and APNs
+  # (iOS), reading nothing: COMPOSE_PROFILES=pushgateway, with the build's Firebase service
+  # account (and APNs key) in ./secrets and PUSHGW_SEAL_KEY in .env. Caddy routes it at
+  # https://<DOMAIN>/push, which is the address the app build registers with.
+  pushgateway:
+    build:
+      context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
+    profiles: ["pushgateway"]
+    restart: unless-stopped
+    command: ["./pushgateway"]
+    environment:
+      PUSHGW_PUBLIC_URL: ${PUSHGW_PUBLIC_URL:-https://${DOMAIN}/push}
+      PUSHGW_SEAL_KEY: ${PUSHGW_SEAL_KEY:-}
+      PUSHGW_SEAL_KEYS_OLD: ${PUSHGW_SEAL_KEYS_OLD:-}
+      PUSHGW_FCM_CREDENTIALS: ${PUSHGW_FCM_CREDENTIALS:-}
+      PUSHGW_APNS_KEY: ${PUSHGW_APNS_KEY:-}
+      PUSHGW_APNS_KEY_ID: ${PUSHGW_APNS_KEY_ID:-}
+      PUSHGW_APNS_TEAM_ID: ${PUSHGW_APNS_TEAM_ID:-}
+      PUSHGW_APNS_TOPIC: ${PUSHGW_APNS_TOPIC:-}
+      # Whose X-Forwarded-For to believe for the per-address registration limit: Caddy, and
+      # Cloudflare's ranges when proxied - the API's own setting.
+      PUSHGW_TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./secrets:/secrets:ro
+
   # The bundled outbound mail relay (maddy), for instances that send their own email:
   #   COMPOSE_PROFILES=mail docker compose up -d
   # Send-only: it takes mail from the API, signs it with the DKIM key it generates on first

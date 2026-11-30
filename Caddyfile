@@ -53,6 +53,13 @@
 		reverse_proxy livekit:7880
 	}
 
+	# The push gateway, only for an instance that also publishes an app build
+	# (COMPOSE_PROFILES=pushgateway; docs/PUSH.md). The prefix is kept: the gateway builds its
+	# endpoints under /push and serves them there. Harmless when it isn't running (502).
+	handle /push/* {
+		reverse_proxy pushgateway:4020
+	}
+
 	# Cap, the optional self-hosted captcha (COMPOSE_PROFILES=cap). Both the widget's
 	# challenge endpoint and the admin dashboard live here. Harmless when the container
 	# isn't running: the route simply 502s, and nothing links to it.
