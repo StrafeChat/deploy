@@ -1,6 +1,8 @@
 # Written by ./setup.sh and holds every secret this instance has. Never commit it.
 .env
 .env.bak
+# update.sh's copy of .env before it adds new settings.
+.env.backup.*
 
 # Anything an operator keeps beside the deployment.
 *.pem

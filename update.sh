@@ -47,7 +47,9 @@ fi
 
 bold "This deployment"
 if [ -d .git ] && command -v git >/dev/null 2>&1; then
-  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then
+  # Tracked files only: untracked ones (this script's own .env backups, an operator's
+  # secrets/) never stop a fast-forward, and counting them kept every update from pulling.
+  if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
     warn "local changes here - not pulling. Commit or stash them to get compose updates."
   elif [ "$CHECK" -eq 1 ]; then
     git fetch --quiet origin 2>/dev/null || true
