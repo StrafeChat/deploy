@@ -192,6 +192,16 @@ bold "Rebuilding and restarting"
 # --wait holds until every healthcheck passes and the migration container has exited
 # cleanly, so this command finishing means the instance is actually serving.
 if docker compose up -d --build --wait --wait-timeout 600; then
+  # Caddy reads the Caddyfile through a single-file bind mount, which stays on the file the
+  # container started with: a pull that changed it (git writes a new file) left the running
+  # Caddy on its old routes - a new route such as /push answered 404 - until the container
+  # was recreated. Recreate it whenever what it serves differs from the file here.
+  want=$(sha256sum Caddyfile 2>/dev/null | cut -d' ' -f1)
+  have=$(docker compose exec -T caddy sha256sum /etc/caddy/Caddyfile 2>/dev/null | cut -d' ' -f1)
+  if [ -n "$want" ] && [ "$want" != "$have" ]; then
+    info "the Caddyfile changed - restarting caddy"
+    docker compose up -d --force-recreate --no-deps caddy || warn "could not restart caddy - run: docker compose up -d --force-recreate caddy"
+  fi
   bold "Done"
   docker compose ps
   printf '\n'
