@@ -193,7 +193,7 @@ endpoints can be a few kilobytes long, so allow long request lines. No CORS is n
   project. The app build needs the same project's Android client values (*Project settings →
   General*) as `STRAFE_FCM_PROJECT_ID`, `STRAFE_FCM_APP_ID`, `STRAFE_FCM_API_KEY` and
   `STRAFE_FCM_SENDER_ID` at build time. Without them the Android build has no Firebase and
-  uses UnifiedPush only.
+  uses UnifiedPush only; the foss build ignores them (*The two Android builds*, below).
 - **APNs.** In Apple Developer, *Keys*: create a key with the Apple Push Notifications service
   enabled and download the `.p8` (you can only download it once). The bundle id needs the Push
   Notifications capability, and both it and `<bundle id>.NotificationService` need the App
@@ -234,6 +234,34 @@ other endpoint; the subscription's `kind` is `unifiedpush`. A self-hosted distri
 private network only works if `PUSH_ALLOW_INSECURE=true`, which is meant for development:
 in production the distributor's server must be reachable on a public HTTPS address.
 
+UnifiedPush servers speak the same Web Push the instance already sends (RFC 8030 delivery,
+RFC 8291 encryption, RFC 8292 VAPID), so nothing on the instance changes for them, and they
+only ever see ciphertext, like Google and Apple. Distributors, all free software:
+
+| Distributor | Server | Notes |
+| --- | --- | --- |
+| [ntfy](https://ntfy.sh) | ntfy.sh, or your own (`binwiederhier/ntfy`, a single Go binary) | The usual recommendation: on F-Droid, simple to self-host. |
+| [Sunup](https://unifiedpush.org/users/distributors/) | Mozilla's autopush (the push service Firefox uses) | No server to run, nothing to configure. |
+| [NextPush](https://unifiedpush.org/users/distributors/nextpush/) | Your Nextcloud, with the UnifiedPush Provider app | For people who already run Nextcloud. |
+
+An operator who wants their community's pushes to stay on their own infrastructure can run
+ntfy beside the instance (see ntfy's own docs: it wants its own hostname, `base-url` set to
+it, and, if it requires logins, anonymous write access to `up*` topics so instances can
+deliver) and tell users to point the ntfy app at it.
+
+### The two Android builds
+
+The app is built in two distributions (`STRAFE_DISTRIBUTION` at prebuild, see
+`mobile/app.config.js`):
+
+- **play** - Firebase Cloud Messaging through this push gateway, and UnifiedPush. For Google
+  Play and direct downloads.
+- **foss** - UnifiedPush only, with no Firebase or any other non-free Google library in the
+  app, for F-Droid and the other stores that take free software only. It never registers with
+  the push gateway. With no distributor installed, the app's notification settings say so and
+  link to the list of distributors; notifications still arrive while the app is open.
+
+Both read the same pushes the same way: one set of device keys, one decryption path.
 ## Protocol reference
 
 ### Delivery (RFC 8030 + RFC 8291 + RFC 8292)
