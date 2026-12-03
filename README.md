@@ -253,6 +253,16 @@ Password reset works whenever email does, verification required or not.
 Each link is a single-use 256-bit token kept hashed in Redis: 24 hours for verification,
 1 hour for a reset. A reset signs the account out everywhere.
 
+### Single sign-on
+
+People can sign in with your own identity provider (authentik, Keycloak, Zitadel, Entra ID,
+Google Workspace, anything OpenID Connect) through a "Continue with ..." button, either beside
+the password form (`SSO_MODE=optional`) or instead of it (`SSO_MODE=required`, where instance
+administrators keep their password so a provider outage can't lock you out). Register
+`https://$DOMAIN/auth/sso/callback` as the redirect URI at the provider and set `SSO_ISSUER`,
+`SSO_CLIENT_ID` and `SSO_CLIENT_SECRET`. [`docs/SSO.md`](docs/SSO.md) has the settings,
+per-provider notes and what the provider can and cannot do with your users' accounts.
+
 ### Storing uploads in a bucket
 
 By default uploads live in the `nebula-data` volume on the host. For anything that will

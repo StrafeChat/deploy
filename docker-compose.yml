@@ -232,6 +232,17 @@ services:
       CONNECTIONS_GITHUB_CLIENT_SECRET: ${CONNECTIONS_GITHUB_CLIENT_SECRET:-}
       CONNECTIONS_DISCORD_CLIENT_ID: ${CONNECTIONS_DISCORD_CLIENT_ID:-}
       CONNECTIONS_DISCORD_CLIENT_SECRET: ${CONNECTIONS_DISCORD_CLIENT_SECRET:-}
+      # Single sign-on through the operator's OpenID Connect provider (docs/SSO.md).
+      SSO_MODE: ${SSO_MODE:-off}
+      SSO_ISSUER: ${SSO_ISSUER:-}
+      SSO_CLIENT_ID: ${SSO_CLIENT_ID:-}
+      SSO_CLIENT_SECRET: ${SSO_CLIENT_SECRET:-}
+      SSO_SCOPES: ${SSO_SCOPES:-openid email profile}
+      SSO_BUTTON_LABEL: ${SSO_BUTTON_LABEL:-Continue with single sign-on}
+      SSO_AUTO_REGISTER: ${SSO_AUTO_REGISTER:-true}
+      SSO_ALLOWED_EMAIL_DOMAINS: ${SSO_ALLOWED_EMAIL_DOMAINS:-}
+      SSO_LINK_VERIFIED_EMAIL: ${SSO_LINK_VERIFIED_EMAIL:-false}
+      SSO_ASSUME_EMAIL_VERIFIED: ${SSO_ASSUME_EMAIL_VERIFIED:-false}
       # Image proxy for the pictures in bots' embeds (README "Image proxy"): fetched by the
       # API once, cached in Nebula's media-cache/, served under /api/media/.
       MEDIA_PROXY: ${MEDIA_PROXY:-true}
