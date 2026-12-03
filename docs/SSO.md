@@ -94,10 +94,9 @@ something a user typed.
   without a password only can. That yields a five-minute confirmation the server accepts in
   the password's place.
 - **Desktop app** sign-ins open the system browser; the callback page hands the result back to
-  the app through a one-time listener on `127.0.0.1`, with no extra setup at the provider.
-  The mobile app's support (the system's in-app browser, back through `strafe://auth/sso`)
-  arrives in its next release; until then mobile users of an SSO-only instance sign in on
-  the web or desktop.
+  the app through a one-time listener on `127.0.0.1`. **Mobile** sign-ins use the system's
+  in-app browser and come back through `strafe://auth/sso` (from the app's release after
+  0.4.0). Neither needs any extra setup at the provider.
 
 ## Trust
 
