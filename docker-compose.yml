@@ -203,6 +203,9 @@ services:
       # and let them show yours. Each space's managers can still opt out of being
       # shared; set this to false to keep Discover to this instance only.
       DISCOVER_FEDERATION: ${DISCOVER_FEDERATION:-true}
+      # Creating a space from a Discord server template: the API fetches the template from
+      # discord.com. false and this instance never contacts Discord for it.
+      DISCORD_TEMPLATES: ${DISCORD_TEMPLATES:-true}
       # Voice/video: browsers connect through Caddy, the API talks to LiveKit directly.
       # Unset (VOICE=false) the three are empty and every call control disappears.
       LIVEKIT_URL: ${LIVEKIT_URL_OVERRIDE:-wss://${DOMAIN}/livekit}
