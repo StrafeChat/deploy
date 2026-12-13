@@ -185,6 +185,27 @@ if [ -n "$new_keys" ]; then
   ok "added $(echo "$new_keys" | wc -w | tr -d ' ') setting(s) to .env at their defaults (previous copy: $backup)"
 fi
 
+# LiveKit only starts under the "voice" profile now. An instance set up before that has its
+# keys but not the profile, and would lose voice on this update; give it the profile.
+livekit_key=$(grep '^LIVEKIT_API_KEY=' .env | tail -1 | cut -d= -f2-)
+profiles_now=$(grep '^COMPOSE_PROFILES=' .env | tail -1 | cut -d= -f2-)
+if [ -n "$livekit_key" ]; then
+  case ",$profiles_now," in
+    *,voice,*) ;;
+    *)
+      backup=".env.backup.$(date +%Y%m%d%H%M%S).voice"
+      cp .env "$backup"
+      chmod 600 "$backup"
+      if grep -q '^COMPOSE_PROFILES=' .env; then
+        sed -i.tmp "s/^COMPOSE_PROFILES=\(.*\)\$/COMPOSE_PROFILES=\1${profiles_now:+,}voice/" .env && rm -f .env.tmp
+      else
+        printf '\nCOMPOSE_PROFILES=voice\n' >> .env
+      fi
+      ok "voice is on (LIVEKIT_API_KEY is set): added the voice profile to COMPOSE_PROFILES (previous copy: $backup)"
+      ;;
+  esac
+fi
+
 bold "Pulling third-party images"
 # --ignore-buildable: the three StrafeChat services are built here, not pulled; this is
 # ScyllaDB, Redis, Caddy, LiveKit and Cap picking up their pinned tags.

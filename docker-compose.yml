@@ -35,6 +35,17 @@ services:
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
+    # Evaluate CLOUDFLARE_ORIGIN_CERT as a boolean so CLOUDFLARE_ORIGIN_CERT=false keeps
+    # Let's Encrypt ACME active instead of expanding to a missing origin cert directive.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        case "${CLOUDFLARE_ORIGIN_CERT:-}" in
+          true|TRUE|1|yes|YES) export CADDY_TLS="tls /certs/origin.pem /certs/origin.key" ;;
+          *) export CADDY_TLS="" ;;
+        esac
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
       - "443:443"
@@ -44,10 +55,7 @@ services:
       # instance that boots, serves no certificate and federates as "". Fail instead.
       DOMAIN: ${DOMAIN:?not set - run ./setup.sh, or cp .env.example .env and fill it in}
       ACME_EMAIL: ${ACME_EMAIL:-}
-      # Behind Cloudflare's proxy, Let's Encrypt can't validate: set CLOUDFLARE_ORIGIN_CERT=true
-      # and drop a Cloudflare Origin cert at certs/origin.pem + certs/origin.key. This expands
-      # to a `tls` directive the Caddyfile serves; empty otherwise (Let's Encrypt). See README.
-      CADDY_TLS: ${CLOUDFLARE_ORIGIN_CERT:+tls /certs/origin.pem /certs/origin.key}
+      CLOUDFLARE_ORIGIN_CERT: ${CLOUDFLARE_ORIGIN_CERT:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Cloudflare Origin cert, if you use one (certs/ is git-ignored). Harmless when absent.
@@ -310,8 +318,10 @@ services:
       - nebula-data:/data
 
   # Voice/video SFU (LiveKit). Signalling is proxied by Caddy at /livekit; media uses the
-  # ports published here. The whole configuration is generated from .env below.
+  # ports published here. Only started when the "voice" profile is enabled (setup.sh adds
+  # it to COMPOSE_PROFILES when voice is turned on).
   livekit:
+    profiles: ["voice"]
     image: livekit/livekit-server:v1.13
     restart: unless-stopped
     command: --config /etc/livekit.yaml
@@ -331,9 +341,9 @@ services:
           use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
           node_ip: ${LIVEKIT_NODE_IP:-}
         keys:
-          ${LIVEKIT_API_KEY:-unset}: ${LIVEKIT_API_SECRET:-unset}
+          ${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}
         webhook:
-          api_key: ${LIVEKIT_API_KEY:-unset}
+          api_key: ${LIVEKIT_API_KEY:-}
           urls:
             - http://equinox-api:4000/voice/webhook
         turn:

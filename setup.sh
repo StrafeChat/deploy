@@ -313,6 +313,9 @@ set_env ATTACHMENT_MAX_MB "$attachment_max"
 set_env LIVEKIT_API_KEY "$livekit_key"
 set_env LIVEKIT_API_SECRET "$livekit_secret"
 set_env LIVEKIT_NODE_IP "$livekit_node_ip"
+if [ -n "$livekit_key" ]; then
+  profiles="${profiles:+$profiles,}voice"
+fi
 
 set_env FEDERATION_ALLOWLIST "$federation_allowlist"
 set_env FEDERATION_BLOCKLIST "$federation_blocklist"
