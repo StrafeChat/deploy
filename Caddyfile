@@ -1,7 +1,7 @@
 {
 	email {$ACME_EMAIL}
 	servers {
-		trusted_proxies static private_ranges {$CADDY_TRUSTED_PROXIES}
+		import /tmp/proxies.caddy
 	}
 }
 

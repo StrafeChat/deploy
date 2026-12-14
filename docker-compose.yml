@@ -63,17 +63,17 @@ services:
             esac
             ;;
         esac
-        CADDY_TRUSTED_PROXIES=""
+        PROXIES="private_ranges"
         OLD_IFS="$$IFS"
         IFS=","
-        for p in ${TRUSTED_PROXIES:-}; do
+        for p in $$TRUSTED_PROXIES; do
           case "$$p" in
             ""|private|loopback|linklocal) ;;
-            *) CADDY_TRUSTED_PROXIES="$$CADDY_TRUSTED_PROXIES $$p" ;;
+            *) PROXIES="$$PROXIES $$p" ;;
           esac
         done
         IFS="$$OLD_IFS"
-        export CADDY_TRUSTED_PROXIES
+        echo "trusted_proxies static $$PROXIES" > /tmp/proxies.caddy
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
