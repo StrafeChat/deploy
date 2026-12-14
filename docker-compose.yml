@@ -64,15 +64,15 @@ services:
             ;;
         esac
         CADDY_TRUSTED_PROXIES=""
-        OLD_IFS="$IFS"
+        OLD_IFS="$$IFS"
         IFS=","
         for p in ${TRUSTED_PROXIES:-}; do
-          case "$p" in
+          case "$$p" in
             ""|private|loopback|linklocal) ;;
-            *) CADDY_TRUSTED_PROXIES="$CADDY_TRUSTED_PROXIES $p" ;;
+            *) CADDY_TRUSTED_PROXIES="$$CADDY_TRUSTED_PROXIES $$p" ;;
           esac
         done
-        IFS="$OLD_IFS"
+        IFS="$$OLD_IFS"
         export CADDY_TRUSTED_PROXIES
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
