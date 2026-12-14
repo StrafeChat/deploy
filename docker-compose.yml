@@ -41,10 +41,39 @@ services:
       - sh
       - -c
       - |
+        : > /tmp/tls.caddy
         case "${CLOUDFLARE_ORIGIN_CERT:-}" in
-          true|TRUE|1|yes|YES) export CADDY_TLS="tls /certs/origin.pem /certs/origin.key" ;;
-          *) export CADDY_TLS="" ;;
+          true|TRUE|1|yes|YES)
+            case "${CLOUDFLARE_ORIGIN_PULL:-}" in
+              true|TRUE|1|yes|YES)
+                cat > /tmp/tls.caddy <<'EOF'
+        tls /certs/origin.pem /certs/origin.key {
+          client_auth {
+            mode require_and_verify
+            trust_pool file {
+              pem_file /certs/cloudflare-origin-pull-ca.pem
+            }
+          }
+        }
+        EOF
+                ;;
+              *)
+                echo "tls /certs/origin.pem /certs/origin.key" > /tmp/tls.caddy
+                ;;
+            esac
+            ;;
         esac
+        CADDY_TRUSTED_PROXIES=""
+        OLD_IFS="$IFS"
+        IFS=","
+        for p in ${TRUSTED_PROXIES:-}; do
+          case "$p" in
+            ""|private|loopback|linklocal) ;;
+            *) CADDY_TRUSTED_PROXIES="$CADDY_TRUSTED_PROXIES $p" ;;
+          esac
+        done
+        IFS="$OLD_IFS"
+        export CADDY_TRUSTED_PROXIES
         exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     ports:
       - "80:80"
@@ -56,6 +85,8 @@ services:
       DOMAIN: ${DOMAIN:?not set - run ./setup.sh, or cp .env.example .env and fill it in}
       ACME_EMAIL: ${ACME_EMAIL:-}
       CLOUDFLARE_ORIGIN_CERT: ${CLOUDFLARE_ORIGIN_CERT:-}
+      CLOUDFLARE_ORIGIN_PULL: ${CLOUDFLARE_ORIGIN_PULL:-}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Cloudflare Origin cert, if you use one (certs/ is git-ignored). Harmless when absent.
@@ -349,7 +380,7 @@ services:
         turn:
           enabled: true
           udp_port: 3478
-          domain: ${DOMAIN}
+          domain: ${LIVEKIT_TURN_DOMAIN:-${DOMAIN}}
         room:
           empty_timeout: 60
           departure_timeout: 10

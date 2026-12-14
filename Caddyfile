@@ -1,5 +1,8 @@
 {
 	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies static private_ranges {$CADDY_TRUSTED_PROXIES}
+	}
 }
 
 {$DOMAIN} {
@@ -10,7 +13,7 @@
 	# `tls /certs/origin.pem /certs/origin.key`, which also turns Caddy's own ACME off.
 	# Left empty (the default) Caddy fetches a Let's Encrypt certificate itself, which is
 	# right for a direct or DNS-only setup. See README "Behind Cloudflare".
-	{$CADDY_TLS}
+	import /tmp/tls.caddy
 
 	encode zstd gzip
 
