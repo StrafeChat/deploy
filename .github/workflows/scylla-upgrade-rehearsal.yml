@@ -1,0 +1,143 @@
+name: Scylla upgrade rehearsal
+# Proves docs/SCYLLA_UPGRADE.md on throwaway data: one populated volume stepped through each
+# documented ScyllaDB version, Equinox's own integration suite against each candidate
+# target, and a HIGH/CRITICAL image scan of every image on the path. It never touches an
+# operator's database and does not change the compose file's Scylla image.
+on:
+  push:
+    branches: [scale-out]
+    paths:
+      - scripts/rehearse-scylla-upgrade.sh
+      - .github/workflows/scylla-upgrade-rehearsal.yml
+  workflow_dispatch:
+    inputs:
+      equinox_ref:
+        description: Equinox commit or candidate ref whose migrations and tests to use
+        default: scale-out
+        required: true
+      scylla_path:
+        description: Space-separated images, oldest first (empty = the documented default)
+        default: ''
+        required: false
+permissions:
+  contents: read
+jobs:
+  upgrade-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.equinox_ref || 'scale-out' }}
+          path: _equinox
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: _equinox/go.sum
+      - name: Step one populated volume through each documented version
+        shell: bash
+        env:
+          REHEARSAL_SCYLLA_PATH: ${{ inputs.scylla_path }}
+          REHEARSAL_EVIDENCE_DIR: ${{ github.workspace }}/scylla-upgrade-evidence
+        run: |
+          set -o pipefail
+          [ -n "$REHEARSAL_SCYLLA_PATH" ] || unset REHEARSAL_SCYLLA_PATH
+          bash scripts/rehearse-scylla-upgrade.sh "$GITHUB_WORKSPACE/_equinox" 2>&1 | tee scylla-upgrade.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scylla-upgrade-evidence
+          path: |
+            scylla-upgrade.log
+            scylla-upgrade-evidence/
+          retention-days: 14
+
+  # The application's own Scylla-backed tests (repositories, LWT claims, counters, chunked
+  # reads, migration lifecycle) against each version an operator might stop at.
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scylla: ['scylladb/scylla:6.2.3', 'scylladb/scylla:2025.1.17', 'scylladb/scylla:2026.1.16']
+    env:
+      CLUSTER_TEST_REDIS: redis://127.0.0.1:6379/1
+      STARGATE_TEST_REDIS: redis://127.0.0.1:6379/2
+      PUSH_TEST_REDIS: redis://127.0.0.1:6379/3
+      AUTH_TEST_REDIS: redis://127.0.0.1:6379/4
+      WEBHOOKS_TEST_REDIS: redis://127.0.0.1:6379/5
+      MIGRATIONS_TEST_SCYLLA: 127.0.0.1:9042
+      AUTH_TEST_SCYLLA: 127.0.0.1:9042
+      MESSAGES_TEST_SCYLLA: 127.0.0.1:9042
+      WEBHOOKS_TEST_SCYLLA: 127.0.0.1:9042
+      DB_TEST_SCYLLA: 127.0.0.1:9042
+      SCYLLA_HOSTS: 127.0.0.1
+      SCYLLA_KEYSPACE: release_ci
+      TOTP_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.equinox_ref || 'scale-out' }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache: true
+      - name: Start disposable Redis and ${{ matrix.scylla }}
+        run: |
+          docker run -d --name ci-redis -p 127.0.0.1:6379:6379 redis:7.4-alpine redis-server --appendonly yes --appendfsync always --maxmemory-policy noeviction
+          docker run -d --name ci-scylla -p 127.0.0.1:9042:9042 '${{ matrix.scylla }}' --smp 1 --memory 1G --overprovisioned 1 --developer-mode 1
+          for attempt in $(seq 1 120); do
+            if docker exec ci-scylla curl -sf http://localhost:10000/storage_service/native_transport | grep -q true; then
+              docker exec ci-scylla curl -s http://localhost:10000/storage_service/scylla_release_version; echo
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ci-scylla
+          exit 1
+      - run: go test -race -p 1 -count=1 ./...
+      - name: Fresh migration and idempotent rerun
+        run: |
+          go run ./cmd/migrate -create-keyspace
+          go run ./cmd/migrate
+          go run ./cmd/migrate -dry-run
+      - name: Dependency logs
+        if: failure()
+        run: docker logs ci-redis; docker logs ci-scylla
+
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Trivy HIGH/CRITICAL per image
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '| Image | Digest | HIGH | CRITICAL |\n| --- | --- | --- | --- |\n' > scylla-image-scan.md
+          for image in scylladb/scylla:5.4 scylladb/scylla:6.0.4 scylladb/scylla:6.1.5 scylladb/scylla:6.2.3 \
+                       scylladb/scylla:2025.1.17 scylladb/scylla:2026.1.16 scylladb/scylla:2026.4.1; do
+            docker pull -q "$image" >/dev/null
+            file=$(echo "$image" | tr '/:' '__').json
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" \
+              aquasec/trivy:0.76.2 image --quiet --scanners vuln --severity HIGH,CRITICAL \
+              --format json --output "/out/$file" "$image"
+            high=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="HIGH")] | length' "$file")
+            critical=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$file")
+            digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
+            printf '| %s | `%s` | %s | %s |\n' "$image" "${digest#*@}" "$high" "$critical" >> scylla-image-scan.md
+            docker rmi "$image" >/dev/null || true
+          done
+          cat scylla-image-scan.md
+          cat scylla-image-scan.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: scylla-image-scan
+          path: |
+            scylla-image-scan.md
+            *.json
+          retention-days: 14
