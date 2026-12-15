@@ -1,0 +1,159 @@
+name: Load and soak
+on:
+  push:
+    branches: [scale-out]
+    paths:
+      - load/**
+      - .github/workflows/load-soak.yml
+  workflow_dispatch:
+    inputs:
+      users:
+        description: Accounts to create
+        default: '200'
+      steady_minutes:
+        description: Steady-state minutes (the soak). Replica kills happen inside it
+        default: '25'
+      msg_interval_s:
+        description: Mean seconds between one account's messages
+        default: '10'
+      equinox_ref:
+        description: Equinox ref to build
+        default: scale-out
+      nebula_ref:
+        description: Nebula ref to build
+        default: release-readiness
+      livekit:
+        description: Run the LiveKit media and node-failure scenario
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: load-soak
+  cancel-in-progress: false
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    env:
+      USERS: ${{ inputs.users || '100' }}
+      STEADY_MIN: ${{ inputs.steady_minutes || '6' }}
+      MSG_INTERVAL: ${{ inputs.msg_interval_s || '10' }}
+      COMPOSE_PROJECT_NAME: sload
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.equinox_ref || 'scale-out' }}
+          path: _equinox
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/nebula
+          ref: ${{ inputs.nebula_ref || 'release-readiness' }}
+          path: _nebula
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          cache-dependency-path: load/go.sum
+      - name: Runner
+        run: |
+          mkdir -p out/logs
+          { echo "nproc: $(nproc)"; free -m | sed -n 2p; docker --version; docker compose version; echo "equinox: $(git -C _equinox rev-parse HEAD)"; echo "nebula: $(git -C _nebula rev-parse HEAD)"; echo "deploy: $GITHUB_SHA"; } | tee out/env.txt
+      - name: Harness unit test (fake server)
+        working-directory: load
+        run: go test -count=1 ./...
+      - name: Build harness
+        working-directory: load
+        run: go build -o ../out/strafe-load .
+      - name: Stack up
+        run: EQUINOX_SRC="$PWD/_equinox" NEBULA_SRC="$PWD/_nebula" bash load/ci/stack.sh 2>&1 | tee out/stack.log
+      - name: Replicas
+        run: |
+          docker compose ps --format '{{.Name}} {{.Status}}' | tee out/ps-before.txt
+          test "$(docker compose ps -q equinox-api | wc -l)" = 2
+          test "$(docker compose ps -q equinox-stargate | wc -l)" = 2
+      - name: Rate limits are still on
+        # No spread-out client addresses here: 12 sign-in attempts from one address must hit the
+        # per-address limit (10 a minute). The harness below then gives every account its own
+        # address through X-Forwarded-For, which Caddy honours only because this runner's
+        # connections arrive from a private (Docker) address - see load/README.md.
+        run: |
+          codes=""
+          for i in $(seq 1 12); do
+            codes="$codes $(curl -sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{"email":"nobody@example.com","password":"wrong-password"}' https://localhost/api/auth/login)"
+          done
+          echo "login attempts from one address:$codes" | tee out/ratelimit.txt
+          echo "$codes" | grep -q 429
+      - name: Start sampler
+        run: |
+          nohup python3 -I load/tools/sampler.py --project sload --out out/samples.jsonl > out/sampler.log 2>&1 &
+          echo $! > out/sampler.pid
+      - name: Ramp, soak and replica failure
+        id: harness
+        run: |
+          S=$((STEADY_MIN*60))
+          api=$(docker compose ps -q equinox-api | head -1 | xargs docker inspect -f '{{.Name}}' | tr -d /)
+          gw=$(docker compose ps -q equinox-stargate | head -1 | xargs docker inspect -f '{{.Name}}' | tr -d /)
+          K1=$((S*35/100)); S1=$((K1+S/10)); K2=$((S*55/100)); S2=$((K2+S/10))
+          echo "api victim: $api, gateway victim: $gw" | tee -a out/env.txt
+          set +e
+          ./out/strafe-load -url https://localhost -insecure -spread-ips \
+            -users "$USERS" -spaces 4 -rooms 3 -steady "${STEADY_MIN}m" -msg-interval "${MSG_INTERVAL}s" \
+            -chaos "${K1}s=docker update --restart=no $api >/dev/null && docker kill $api" \
+            -chaos "${S1}s=docker start $api" \
+            -chaos "${K2}s=docker update --restart=no $gw >/dev/null && docker kill $gw" \
+            -chaos "${S2}s=docker start $gw" \
+            -out out/results.json > out/harness-summary.md 2> out/harness.log
+          rc=$?
+          echo "exit=$rc" | tee -a out/env.txt
+          cat out/harness-summary.md
+          tail -30 out/harness.log
+          exit 0
+      - name: LiveKit media load and node failure
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.livekit }}
+        run: |
+          set -a; . ./.env; set +a
+          python3 -I load/tools/livekit.py --project sload --rooms 4 --duration 180 --logs out/logs/livekit-cli --out out/livekit.json 2>&1 | tee out/livekit.log
+        continue-on-error: true
+      - name: Stop sampler, collect logs
+        if: always()
+        run: |
+          [ -f out/sampler.pid ] && kill "$(cat out/sampler.pid)" 2>/dev/null || true
+          sleep 3
+          for s in equinox-api equinox-stargate caddy redis nebula livekit scylla; do
+            docker compose logs --no-color --no-log-prefix "$s" > "out/logs/$s.log" 2>&1 || true
+          done
+          docker compose ps -a --format '{{.Name}} {{.Status}}' > out/ps-after.txt || true
+          for c in $(docker compose ps -aq); do docker inspect -f '{{.Name}} restarts={{.RestartCount}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$c"; done > out/containers-state.txt || true
+      - name: Report
+        if: always()
+        run: |
+          python3 -I load/tools/report.py --results out/results.json --samples out/samples.jsonl --logs out/logs --out out/report.md || echo "report failed"
+          {
+            echo "## Load and soak"
+            echo '```'; cat out/env.txt; echo '```'
+            cat out/harness-summary.md 2>/dev/null || true
+            cat out/report.md 2>/dev/null || true
+            echo "### LiveKit"
+            echo '```json'; python3 -I -c "import json;d=json.load(open('out/livekit.json'));[d.pop(k,None) for k in ('series','cpu_percent_series')];print(json.dumps(d,indent=1)[:6000])" 2>/dev/null || echo 'no livekit result'; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY" > out/summary.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: load-soak-results
+          path: |
+            out/*.json
+            out/*.jsonl
+            out/*.md
+            out/*.txt
+            out/*.log
+            out/logs
+          retention-days: 30
+      - name: Fail when the run found problems
+        if: always()
+        run: |
+          grep -q '^exit=0$' out/env.txt || { echo "the harness reported failures (see summary)"; exit 1; }
+      - name: Stack down
+        if: always()
+        run: docker compose down -v --remove-orphans || true

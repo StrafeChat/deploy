@@ -590,6 +590,8 @@ What this does not do yet:
   Use the standalone durable Redis configuration; asynchronous replica failover can lose
   acknowledged reservations and is not supported as an ID authority.
 
+Measuring a replicated stack: [`load/README.md`](load/README.md) is a load and soak harness with a CI workflow (`Load and soak`).
+
 ### Upgrading to the release-readiness candidate
 
 Stop every old API and gateway before starting the candidate; old nodes still read the
