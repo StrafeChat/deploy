@@ -1,0 +1,61 @@
+# The release bundle (scripts/release-bundle.py): every source commit and image digest one
+# deploy version runs, signed with a GitHub artifact attestation (Sigstore, keyless - no
+# signing key exists to leak; the signature names this repository and workflow).
+#
+# A v* tag makes the strict bundle (only tags/commits and digest-pinned images) and attaches
+# it to a draft release for a maintainer to publish. workflow_dispatch, and a push that
+# changes the pipeline, make a non-strict bundle without a release, to check it works.
+name: Release bundle
+on:
+  push:
+    tags: ['v*']
+    # Also whenever the pipeline itself changes, as a non-strict check run.
+    paths: ['scripts/release-bundle.py', '.github/workflows/release-bundle.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write      # the draft release, on a tag only
+      id-token: write      # Sigstore signing identity
+      attestations: write  # record the attestation
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches VERSION
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(tr -d '\r\n' < VERSION)"
+      - run: python3 -m pip install --quiet pyyaml
+      - name: Write the bundle
+        run: python3 scripts/release-bundle.py ${{ github.ref_type == 'tag' && '--strict' || '' }} --out bundle.json
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: bundle.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: bundle.json
+      - name: Draft the release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" bundle.json --draft $prerelease \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Signed bundle: verify with scripts/verify-bundle.sh bundle.json (see docs/RELEASES.md)."
+      - name: Summary
+        run: |
+          python3 - >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json
+          b = json.load(open("bundle.json"))
+          print(f"### Bundle for deploy {b['deploy']['version']} ({b['deploy']['commit'][:12]}), strict={b['strict']}\n")
+          print("| Component | Ref | Commit | Version |\n| --- | --- | --- | --- |")
+          for url, e in b["sources"].items():
+              print(f"| {url} | {e['ref']} ({e['ref_kind']}) | {e['commit'][:12]} | {e['version']} |")
+          print("\n| Image | Digest |\n| --- | --- |")
+          for k, v in b["images"].items():
+              print(f"| {k} | `{v['digest']}` |")
+          PY

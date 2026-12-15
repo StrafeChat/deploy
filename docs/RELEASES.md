@@ -20,7 +20,7 @@ Current sources, as observed in the review:
 | equinox API and Stargate | `internal/buildinfo/VERSION` (`1.1.0-beta.1`) | One component version for both binaries; discovery includes source revision |
 | Web | `package.json` (`1.0.1-beta.1`) | Lockfile metadata matches; `/version.json` includes version and revision |
 | Nebula | `internal/buildinfo/VERSION` (`0.1.0-beta.1`) | Root endpoint includes version and source revision |
-| deploy | `VERSION` (`0.1.0-beta.1`) | Source inventory tool exists; tested artifact bundle manifest remains pending |
+| deploy | `VERSION` (`0.1.0-beta.1`) | The signed release bundle names every source commit and image digest (below) |
 | Desktop | Root `package.json` and `src-tauri/Cargo.toml` (`1.13.2-beta.1`) | Keep existing line, Cargo/package locks, signed feed and artifact versions consistent |
 | Mobile | `package.json` (`0.5.5-beta.1`); app.json native base `0.5.5` plus `extra.releaseVersion` | Keep existing line; synchronize locks, increment Android versionCode and iOS buildNumber for distributions |
 | strafe.js | `package.json` and `src/util/version.ts` (`2.1.1-beta.1`) | Synchronize lock and export; preserve current public API versioning |
@@ -99,6 +99,37 @@ Secrets, operator domains and `.env` contents never belong in the manifest.
 
 A completed local test run is evidence for that checkout. It is not a substitute for
 these artifact and lifecycle checks, and a numbered prerelease is not a stability claim.
+
+## The signed release bundle
+
+A deploy release is a bundle: `scripts/release-bundle.py` resolves, for one deploy commit,
+the commit and declared version of every service compose builds from source, the tree and
+base-image digests of what it builds from `images/`, and the digest of every image it pulls
+(all pinned by digest in the compose files). The `Release bundle` workflow writes it and
+signs it with a GitHub artifact attestation - Sigstore, keyless: no signing key exists to
+leak or rotate, and the signature names this repository and workflow.
+
+Cutting a release:
+
+1. Tag each component repository's tested commit (`vX.Y.Z`, matching its version file).
+2. Point compose's defaults at those tags (`EQUINOX_SRC`, `WEB_SRC`, `NEBULA_SRC`) instead of
+   `#dev`, refresh the pulled images' digests, bump `VERSION`, and merge to `main` with CI
+   green (branch protection requires it).
+3. Push the tag `v$(cat VERSION)`. The workflow makes the **strict** bundle - it refuses a
+   branch ref, a component commit without a version file, or an unpinned image - and
+   attaches it to a draft release. Publishing the draft is the release decision.
+
+Running `workflow_dispatch` on any branch makes a non-strict bundle the same way, to check
+the pipeline; it records moving refs as branches and is never attached to a release.
+
+An operator checks a bundle with `scripts/verify-bundle.sh bundle.json`: `gh attestation
+verify` against this repository's workflow, then that the checkout is the bundle's deploy
+commit, the compose files and `images/` are unmodified, every pulled image is pinned to the
+bundle's digest, and no `*_SRC` in `.env` overrides a bundled source.
+
+Release tags (`v*`) are protected in every repository: they cannot be moved or deleted
+except by an administrator. Default branches require their CI checks to pass before a pull
+request merges and refuse force pushes and deletion; administrators can still push directly.
 
 ## Inspecting a workspace
 
