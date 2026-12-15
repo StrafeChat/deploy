@@ -1,0 +1,653 @@
+{
+  "date": "2026-12-15",
+  "verdict": "not_ready_for_stable_platform_release",
+  "scope": "Local source review and checks; no live deployment or independent cryptographic audit",
+  "repositories": {
+    "equinox": {
+      "commit": "299a5953ea84f46ff2381b93b75921ea69873ec7",
+      "branch": "scale-out",
+      "initial_changes": "M tmp/build-errors.log",
+      "checked_in_workflows": []
+    },
+    "web.strafe.chat": {
+      "commit": "4e180554fe84780c683722b3c256f6e8597e578d",
+      "branch": "dev",
+      "initial_changes": "M docs/pages/04-bots.md",
+      "checked_in_workflows": [],
+      "package_version": "1.0.0"
+    },
+    "nebula": {
+      "commit": "88a04a5fed895357cbf3558195ff375c03767f11",
+      "branch": "dev",
+      "initial_changes": "",
+      "checked_in_workflows": []
+    },
+    "deploy": {
+      "commit": "67b40ffc4e3f0e9b8afc8e85c28c2065185ff722",
+      "branch": "scale-out",
+      "initial_changes": "",
+      "checked_in_workflows": []
+    },
+    "desktop": {
+      "commit": "412a967cb650712dfd66ed5e2cd986cf99de8bcb",
+      "branch": "main",
+      "initial_changes": "",
+      "checked_in_workflows": [
+        "release.yml"
+      ],
+      "package_version": "1.13.1",
+      "web_submodule": "480346113f8dff56f3f310fcf50fdbbe65ea2731"
+    },
+    "mobile": {
+      "commit": "60146655f01586adac05b105d66acd4fb081c133",
+      "branch": "main",
+      "initial_changes": "?? build.log",
+      "checked_in_workflows": [
+        "build.yml",
+        "ci.yml"
+      ],
+      "package_version": "0.5.4",
+      "web_submodule": "a5f1440ec8e06cbe064f9efbff85aaa2d618d375"
+    },
+    "strafe.js": {
+      "commit": "e692a91ccd2765a472b79eeb72756e4a339a9924",
+      "branch": "dev",
+      "initial_changes": "",
+      "checked_in_workflows": [
+        "ci.yml"
+      ],
+      "package_version": "2.1.0"
+    }
+  },
+  "npm_audit": {
+    "web": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "packages": []
+    },
+    "mobile": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 42,
+        "high": 7,
+        "critical": 1,
+        "total": 50
+      },
+      "packages": [
+        {
+          "name": "@expo/cli",
+          "severity": "high",
+          "direct": false,
+          "range": "54.1.0-canary-20250930-9dc59d3 - 57.0.32 || 58.0.0-canary-20260806-8c2d007 - 58.1.17",
+          "fix_available": true,
+          "advisories": []
+        },
+        {
+          "name": "cross-spawn",
+          "severity": "critical",
+          "direct": false,
+          "range": "7.0.0 - 7.1.0",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "cross-spawn: Command injection on Windows when spawning batch files",
+              "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+            },
+            {
+              "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+              "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh"
+            },
+            {
+              "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+              "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f"
+            }
+          ]
+        },
+        {
+          "name": "decode-uri-component",
+          "severity": "high",
+          "direct": false,
+          "range": "<=0.5.0",
+          "fix_available": {
+            "name": "expo-router",
+            "version": "58.1.0",
+            "isSemVerMajor": true
+          },
+          "advisories": [
+            {
+              "title": "decode-uri-component: Denial of service via exponential decoding of malformed percent-encoded input",
+              "url": "https://github.com/advisories/GHSA-vcc3-ghjq-m6fr"
+            },
+            {
+              "title": "decode-uri-component vulnerable to denial of service via quadratic replacement of percent-encoded runs",
+              "url": "https://github.com/advisories/GHSA-qr28-fpjm-wq7f"
+            }
+          ]
+        },
+        {
+          "name": "expo-router",
+          "severity": "high",
+          "direct": true,
+          "range": "1.2.2 - 3.1.2 || >=5.2.0-canary-20250611-f0afe80",
+          "fix_available": {
+            "name": "expo-router",
+            "version": "58.1.0",
+            "isSemVerMajor": true
+          },
+          "advisories": []
+        },
+        {
+          "name": "node-forge",
+          "severity": "high",
+          "direct": false,
+          "range": "<=1.4.3",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "Forge: ASN.1 OID first arc truncation in asn1.oidToDer",
+              "url": "https://github.com/advisories/GHSA-4642-5mcj-2rqw"
+            },
+            {
+              "title": "Forge: Prototype Pollution in forge.http cookie handling via a malicious Set-Cookie",
+              "url": "https://github.com/advisories/GHSA-6wvx-3r32-xmcg"
+            },
+            {
+              "title": "Forge: TLS client crash when the server sends no certificate",
+              "url": "https://github.com/advisories/GHSA-525v-9gp9-w22h"
+            },
+            {
+              "title": "Forge: Regular expression denial of service in PEM decoding (pem.decode)",
+              "url": "https://github.com/advisories/GHSA-7wch-p9px-956x"
+            },
+            {
+              "title": "Forge: Denial of Service via infinite loop in BigInteger.modInverse() with negative input (incomplete fix of CVE-2026-33891)",
+              "url": "https://github.com/advisories/GHSA-h6cr-wjv9-3cpp"
+            },
+            {
+              "title": "Forge: verifyCertificateChain() removes trusted CA certificates with the same subject from the CA store",
+              "url": "https://github.com/advisories/GHSA-4487-j8r4-4g2f"
+            },
+            {
+              "title": "Forge: AES-GCM authentication bypass via unvalidated tagLength option",
+              "url": "https://github.com/advisories/GHSA-5cwg-6vw7-rj6p"
+            },
+            {
+              "title": "Forge: PKCS#12 MAC forgery and constant-key PBE via zero iteration count",
+              "url": "https://github.com/advisories/GHSA-jc66-7q78-782g"
+            },
+            {
+              "title": "Forge: Denial of service in TLS record processing via a record interleaved with a fragmented handshake message",
+              "url": "https://github.com/advisories/GHSA-8hrf-8g6f-7xwp"
+            },
+            {
+              "title": "Forge: Denial of service in TLS record processing via call stack exhaustion",
+              "url": "https://github.com/advisories/GHSA-hqq3-7jhf-c5jx"
+            },
+            {
+              "title": "Forge: X.509 basicConstraints bypass in verifyCertificateChain() via deprecated extension OIDs 2.5.29.10 and 2.5.29.13",
+              "url": "https://github.com/advisories/GHSA-5x38-2vff-x55p"
+            },
+            {
+              "title": "Forge: Certificate signature verified with the issuer's RSA signature scheme",
+              "url": "https://github.com/advisories/GHSA-9wg5-mj3p-v49q"
+            },
+            {
+              "title": "Forge: Incomplete PKCS#7 padding validation in AES/DES CBC and ECB decryption",
+              "url": "https://github.com/advisories/GHSA-2vgq-wchc-25w7"
+            },
+            {
+              "title": "Forge: X.509 pathLenConstraint not enforced by verifyCertificateChain() for CA certificates without keyUsage",
+              "url": "https://github.com/advisories/GHSA-h46v-rmh6-fq4f"
+            },
+            {
+              "title": "Forge: RSA PKCS#1 v1.5 signature forgery via non-canonical DigestInfo encoding",
+              "url": "https://github.com/advisories/GHSA-6qrw-m8cv-hcxf"
+            },
+            {
+              "title": "Forge: Ed25519 signature verification accepts small-order public keys",
+              "url": "https://github.com/advisories/GHSA-6889-vf6x-f3g5"
+            },
+            {
+              "title": "Forge: TLS client crash on an unsupported ServerHello compression method",
+              "url": "https://github.com/advisories/GHSA-w4xr-hqv8-ch44"
+            },
+            {
+              "title": "Forge: TLS client crash on a handshake record received without a session",
+              "url": "https://github.com/advisories/GHSA-j8rw-jp99-435v"
+            },
+            {
+              "title": "Forge: ReDoS in forge.http response header and cookie trimming",
+              "url": "https://github.com/advisories/GHSA-6cv4-p8m7-4r25"
+            },
+            {
+              "title": "node-forge: RSA PKCS#1 v1.5 signature forgery via extra elements in nested DigestAlgorithm",
+              "url": "https://github.com/advisories/GHSA-2g46-22mc-6gwp"
+            },
+            {
+              "title": "Forge: RSA multi-prime private keys are read as two-prime keys, and signatures leak a factor of the modulus",
+              "url": "https://github.com/advisories/GHSA-w73w-hhm4-q25p"
+            },
+            {
+              "title": "Forge: ASN.1 resource exhaustion via BIT STRING decoding in asn1.fromDer",
+              "url": "https://github.com/advisories/GHSA-rhr8-3pm8-cq29"
+            }
+          ]
+        },
+        {
+          "name": "query-string",
+          "severity": "high",
+          "direct": false,
+          "range": "5.0.0 - 9.4.1",
+          "fix_available": {
+            "name": "expo-router",
+            "version": "58.1.0",
+            "isSemVerMajor": true
+          },
+          "advisories": []
+        },
+        {
+          "name": "ws",
+          "severity": "high",
+          "direct": false,
+          "range": "7.0.0 - 7.5.13 || 8.0.0 - 8.22.2",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+              "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr"
+            },
+            {
+              "title": "ws: Memory exhaustion DoS via unbounded automatic pong responses",
+              "url": "https://github.com/advisories/GHSA-37g9-w4hg-h9qr"
+            }
+          ]
+        },
+        {
+          "name": "zod",
+          "severity": "high",
+          "direct": false,
+          "range": "<4.6.6",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "Zod can exhaust memory while validating oversized constrained collections",
+              "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5"
+            }
+          ]
+        }
+      ]
+    },
+    "desktop": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 12,
+        "high": 3,
+        "critical": 1,
+        "total": 16
+      },
+      "packages": [
+        {
+          "name": "cross-spawn",
+          "severity": "critical",
+          "direct": false,
+          "range": "7.0.0 - 7.1.0",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "cross-spawn: Command injection on Windows when spawning batch files",
+              "url": "https://github.com/advisories/GHSA-ghv9-86vm-4v8m"
+            },
+            {
+              "title": "cross-spawn: Argument injection on Windows via backslashes before a double quote",
+              "url": "https://github.com/advisories/GHSA-m6qr-m48x-3xhh"
+            },
+            {
+              "title": "cross-spawn: Command injection on Windows when the command is not a plain program name or path",
+              "url": "https://github.com/advisories/GHSA-w3gc-668g-rf8f"
+            }
+          ]
+        },
+        {
+          "name": "electron",
+          "severity": "high",
+          "direct": true,
+          "range": "44.0.0-alpha.1 - 44.9.0",
+          "fix_available": {
+            "name": "electron",
+            "version": "44.12.2",
+            "isSemVerMajor": false
+          },
+          "advisories": [
+            {
+              "title": "Electron: Mitigation for compromised eMudhra intermediate certificates",
+              "url": "https://github.com/advisories/GHSA-jr5w-w6x2-84p9"
+            }
+          ]
+        },
+        {
+          "name": "tar",
+          "severity": "high",
+          "direct": false,
+          "range": "<=8.0.1",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "node-tar UnpackSync never completes sync-stream extraction after any failing entry (PEND/UNPEND imbalance)",
+              "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm"
+            },
+            {
+              "title": "node-tar: Symlink containment bypass via nested symlink + '..' (lexical linkpath check)",
+              "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4"
+            },
+            {
+              "title": "node-tar: Symlink linkpath containment bypass via entry paths ending in '/.'",
+              "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73"
+            },
+            {
+              "title": "node-tar: SymbolicLink extraction escapes the extraction directory on non-Windows hosts via a backslash separator differential",
+              "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg"
+            },
+            {
+              "title": "node-tar: Symlink linkpath escape check is lexical: '..' after an in-archive symlink creates symlinks outside the extraction directory",
+              "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5"
+            },
+            {
+              "title": "node-tar: Nested symlink target can escape node-tar extraction root",
+              "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r"
+            },
+            {
+              "title": "node-tar: Symlink target escapes the extraction directory through an in-archive symlink chain",
+              "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6"
+            },
+            {
+              "title": "node-tar: Symlink containment bypass via chained symlinks lets tar.x() create links that resolve outside the extraction directory (regression since 7.5.5)",
+              "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339"
+            },
+            {
+              "title": "node-tar async extraction deadlocks permanently when an entry's linkpath is a hierarchical relative of its own path",
+              "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83"
+            },
+            {
+              "title": "node-tar: Incomplete NUL-byte truncation in ustar, GNU, and PAX names causes name differentials and async crashes",
+              "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh"
+            },
+            {
+              "title": "node-tar parses PAX extended headers by newline-splitting instead of length-delimiting, causing record dropping and forged-field injection",
+              "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x"
+            },
+            {
+              "title": "node-tar: Archive framing differential from PAX size still being applied to GNU/PAX meta entries via ReadEntry and related size/precedence inconsistencies",
+              "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27"
+            },
+            {
+              "title": "node-tar: ReadEntry pending PAX size reapplication permits metadata-body file smuggling ",
+              "url": "https://github.com/advisories/GHSA-p96f-8xj2-g85p"
+            },
+            {
+              "title": "node-tar: Newline injection in PAX extended-header records enables entry-attribute forgery (path overwrite \u2192 npm postinstall RCE on Windows)",
+              "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m"
+            },
+            {
+              "title": "node-tar: Global PAX extended header injects attacker-controlled linkpath into tar.Parser entries, bypassing strict-mode validation",
+              "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv"
+            },
+            {
+              "title": "node-tar: A small archive exhausts memory or CPU through path-reservation bookkeeping",
+              "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp"
+            },
+            {
+              "title": "node-tar crashes the process with an uncaught exception on a 4-byte zstd magic header when the Node runtime lacks native zstd",
+              "url": "https://github.com/advisories/GHSA-72fp-85cc-g945"
+            },
+            {
+              "title": "node-tar: Non-finite PAX size (Infinity) bypasses validation, causing extraction entry loss and an uncaught exception when re-packing",
+              "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp"
+            },
+            {
+              "title": "node-tar PathReservations.getDirs() quadratic memory amplification via unbounded symlink linkpath depth \u2014 uncatchable OOM process kill",
+              "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9"
+            },
+            {
+              "title": "node-tar: Decompression within the ratio limit is buffered in memory without backpressure, and zero-size entries queue without bound",
+              "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x"
+            },
+            {
+              "title": "node-tar: Denial of service via unbounded memory allocation bypassing maxDecompressionRatio",
+              "url": "https://github.com/advisories/GHSA-9239-v992-p74f"
+            },
+            {
+              "title": "node-tar async extract: deep symlink linkpath reaches quadratic getDirs, causing uncatchable heap-exhaustion DoS",
+              "url": "https://github.com/advisories/GHSA-5qxq-cgm8-6j7r"
+            },
+            {
+              "title": "node-tar: Uncapped linkpath drives quadratic getDirs in async path reservation causing uncatchable OOM DoS",
+              "url": "https://github.com/advisories/GHSA-343g-5v7x-x325"
+            }
+          ]
+        },
+        {
+          "name": "undici",
+          "severity": "high",
+          "direct": false,
+          "range": "4.0.0 - 6.29.0 || 7.0.0 - 7.30.0",
+          "fix_available": true,
+          "advisories": [
+            {
+              "title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
+              "url": "https://github.com/advisories/GHSA-4qv8-2p9j-2685"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
+              "url": "https://github.com/advisories/GHSA-4qv8-2p9j-2685"
+            },
+            {
+              "title": "undici vulnerable to Subresource Integrity bypass via non-lowercase algorithm tokens",
+              "url": "https://github.com/advisories/GHSA-f72v-6w45-q472"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+              "url": "https://github.com/advisories/GHSA-xjj6-f33q-929c"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
+              "url": "https://github.com/advisories/GHSA-xjj6-f33q-929c"
+            },
+            {
+              "title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
+              "url": "https://github.com/advisories/GHSA-4w7w-5xrc-9h26"
+            },
+            {
+              "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+              "url": "https://github.com/advisories/GHSA-2m5v-pch6-74hx"
+            },
+            {
+              "title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
+              "url": "https://github.com/advisories/GHSA-2m5v-pch6-74hx"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+              "url": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
+              "url": "https://github.com/advisories/GHSA-qrxm-fqhp-jwvm"
+            },
+            {
+              "title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
+              "url": "https://github.com/advisories/GHSA-9fm3-97px-rjf6"
+            },
+            {
+              "title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
+              "url": "https://github.com/advisories/GHSA-9fm3-97px-rjf6"
+            },
+            {
+              "title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
+              "url": "https://github.com/advisories/GHSA-55wc-3pg8-jfw6"
+            }
+          ]
+        }
+      ]
+    },
+    "sdk": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 2,
+        "high": 0,
+        "critical": 0,
+        "total": 2
+      },
+      "packages": []
+    }
+  },
+  "govulncheck": {
+    "equinox": {
+      "tool": "golang.org/x/vuln/cmd/govulncheck v1.11.0",
+      "exit_status": "nonzero",
+      "summary": "Your code is affected by 11 vulnerabilities from 4 modules.",
+      "reports": [
+        {
+          "id": "GO-2026-7069",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7069",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.14"
+        },
+        {
+          "id": "GO-2026-7068",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7068",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.14"
+        },
+        {
+          "id": "GO-2026-7066",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7066",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.13"
+        },
+        {
+          "id": "GO-2026-7057",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7057",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.13"
+        },
+        {
+          "id": "GO-2026-7056",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7056",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.13"
+        },
+        {
+          "id": "GO-2026-7051",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7051",
+          "module": "golang.org/x/net",
+          "found": "golang.org/x/net@v0.59.0",
+          "fixed": "golang.org/x/net@v0.64.0"
+        },
+        {
+          "id": "GO-2026-7040",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7040",
+          "module": "github.com/pion/dtls/v3",
+          "found": "github.com/pion/dtls/v3@v3.1.5",
+          "fixed": "github.com/pion/dtls/v3@v3.1.13"
+        },
+        {
+          "id": "GO-2026-6888",
+          "url": "https://pkg.go.dev/vuln/GO-2026-6888",
+          "module": "github.com/andybalholm/brotli",
+          "found": "github.com/andybalholm/brotli@v1.2.2",
+          "fixed": "github.com/andybalholm/brotli@v1.2.7"
+        },
+        {
+          "id": "GO-2026-6813",
+          "url": "https://pkg.go.dev/vuln/GO-2026-6813",
+          "module": "github.com/go-jose/go-jose/v4",
+          "found": "github.com/go-jose/go-jose/v4@v4.1.4",
+          "fixed": "github.com/go-jose/go-jose/v4@v4.1.5"
+        },
+        {
+          "id": "GO-2026-6812",
+          "url": "https://pkg.go.dev/vuln/GO-2026-6812",
+          "module": "github.com/go-jose/go-jose/v4",
+          "found": "github.com/go-jose/go-jose/v4@v4.1.4",
+          "fixed": "github.com/go-jose/go-jose/v4@v4.1.5"
+        },
+        {
+          "id": "GO-2026-6810",
+          "url": "https://pkg.go.dev/vuln/GO-2026-6810",
+          "module": "github.com/go-jose/go-jose/v4",
+          "found": "github.com/go-jose/go-jose/v4@v4.1.4",
+          "fixed": "github.com/go-jose/go-jose/v4@v4.1.6"
+        }
+      ]
+    },
+    "nebula": {
+      "tool": "golang.org/x/vuln/cmd/govulncheck v1.11.0",
+      "exit_status": "nonzero",
+      "summary": "Your code is affected by 2 vulnerabilities from 2 modules.",
+      "reports": [
+        {
+          "id": "GO-2026-7051",
+          "url": "https://pkg.go.dev/vuln/GO-2026-7051",
+          "module": "golang.org/x/net",
+          "found": "golang.org/x/net@v0.59.0",
+          "fixed": "golang.org/x/net@v0.64.0"
+        },
+        {
+          "id": "GO-2026-6888",
+          "url": "https://pkg.go.dev/vuln/GO-2026-6888",
+          "module": "github.com/andybalholm/brotli",
+          "found": "github.com/andybalholm/brotli@v1.2.2",
+          "fixed": "github.com/andybalholm/brotli@v1.2.7"
+        }
+      ]
+    }
+  },
+  "checks": {
+    "equinox": "go test ./... and go vet ./... passed; database opt-in tests skipped in default suite",
+    "nebula": "go test ./... and go vet ./... passed; S3 uses a stub",
+    "redis": "race-enabled tests in cluster, stargate, federation, auth, push, webhooks passed using disposable Redis 7 and separate logical databases",
+    "web": "typecheck, lint (110 warnings), i18n, permission bits, default avatars, theme CSS, production build passed",
+    "mobile": "typecheck wrapper nominally passed (130 submodule errors ignored); lint (13 warnings), 132 Jest suites / 1500 tests, i18n, overrides, permission bits passed",
+    "desktop": "121 Electron tests passed; native builds and installed-package smoke tests not run",
+    "sdk": "typecheck, lint, 21 Vitest files / 296 tests, build, package validation passed",
+    "deploy": "main and additional LiveKit node compose render; setup.sh/update.sh shell syntax passed",
+    "snapshot_probe": "Deterministically reproduced revoked View permission being cached after invalidation using existing spaces fixture and a Redis SET hook; temporary test source removed",
+    "mobile_typecheck_probe": "A temporary npx shim that exits 1 without TS diagnostics produces wrapper exit 0 and typecheck ok",
+    "scylla": "Attempted disposable Scylla 5.4; process could not start because host native AIO capacity was exhausted. No host limits changed or existing instances accessed; disposable container removed",
+    "not_exercised": [
+      "Scylla-backed integration tests",
+      "fresh-install and upgrade migration rehearsal",
+      "backup restoration",
+      "two-instance federation with clients",
+      "cross-platform E2EE call rejoin and recovery",
+      "native Android/iOS/Windows/macOS release builds",
+      "container OS and Rust advisory scans",
+      "production load/soak tests"
+    ]
+  },
+  "npm_audit_detail_scope": "Counts cover the full lockfile tree; package detail is limited to high and critical findings. Counts include development dependencies.",
+  "probes": {
+    "snapshot_cache": {
+      "result": "reproduced",
+      "output": "=== RUN   TestReadinessProbeStalePermissionSnapshot\n    readiness_probe_test.go:32: Reproduced: in-flight cache SET resurrects revoked View access after DEL; fresh snapshot denies\n--- PASS: TestReadinessProbeStalePermissionSnapshot (0.00s)\nPASS\nok  \tgithub.com/StrafeChat/equinox/internal/modules/spaces\t0.051s",
+      "method": "Existing spaces fixture, Redis SET hook injects deny override and DEL after snapshot read; cached view allows, forced rebuild denies. Temporary Go test removed."
+    },
+    "mobile_typecheck": {
+      "result": "reproduced",
+      "method": "Temporary executable named npx placed first on PATH prints compiler failed to start to stderr and exits 1; node scripts/typecheck.mjs returns 0 and prints typecheck ok."
+    }
+  }
+}

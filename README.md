@@ -527,6 +527,12 @@ matters most for identity - if it changes, other instances will re-fetch your pu
 but nothing else breaks. Keep `.env` somewhere safe too: it holds the upload and captcha
 secrets.
 
+## Release readiness and versioning
+
+The [release readiness review](docs/RELEASE_READINESS.md) records the current blockers to
+a stable platform release. [Release policy](docs/RELEASES.md) defines component versions,
+commit identity, candidate builds and the validation required before stable tags.
+
 ## Running replicas
 
 One API and one gateway carry a lot; most instances never need more. When one becomes
