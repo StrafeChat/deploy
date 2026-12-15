@@ -1,0 +1,93 @@
+name: Instance restore rehearsal
+# Whole-instance backup/restore through this repository's compose file, including uploads,
+# the federation signing key and .env secrets (scripts/rehearse-instance-restore.sh).
+# "restore" restores the candidate onto itself; "upgrade" populates what operators run
+# today (deploy main, Equinox dev, Nebula dev - no release has been tagged yet) and
+# restores those volumes onto the candidate. Synthetic data, throwaway compose projects.
+on:
+  push:
+    branches: [scale-out]
+    paths:
+      - scripts/rehearse-instance-restore.sh
+      - .github/workflows/instance-restore-rehearsal.yml
+  workflow_dispatch:
+    inputs:
+      equinox_ref:
+        description: Candidate Equinox ref
+        default: scale-out
+        required: true
+      nebula_ref:
+        description: Candidate Nebula ref
+        default: release-readiness
+        required: true
+      baseline_deploy_ref:
+        description: Baseline deploy ref for the upgrade job
+        default: main
+        required: true
+      baseline_equinox_ref:
+        description: Baseline Equinox ref for the upgrade job
+        default: dev
+        required: true
+      baseline_nebula_ref:
+        description: Baseline Nebula ref for the upgrade job
+        default: dev
+        required: true
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [restore, upgrade]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.equinox_ref || 'scale-out' }}
+          path: _candidate/equinox
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/nebula
+          ref: ${{ inputs.nebula_ref || 'release-readiness' }}
+          path: _candidate/nebula
+      - uses: actions/checkout@v4
+        if: matrix.mode == 'upgrade'
+        with:
+          repository: StrafeChat/deploy
+          ref: ${{ inputs.baseline_deploy_ref || 'main' }}
+          path: _baseline/deploy
+      - uses: actions/checkout@v4
+        if: matrix.mode == 'upgrade'
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.baseline_equinox_ref || 'dev' }}
+          path: _baseline/equinox
+      - uses: actions/checkout@v4
+        if: matrix.mode == 'upgrade'
+        with:
+          repository: StrafeChat/nebula
+          ref: ${{ inputs.baseline_nebula_ref || 'dev' }}
+          path: _baseline/nebula
+      - name: Back up, delete and restore a populated instance (${{ matrix.mode }})
+        shell: bash
+        env:
+          REHEARSAL_EVIDENCE_DIR: ${{ github.workspace }}/instance-restore-evidence
+        run: |
+          set -o pipefail
+          args=("$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/_candidate/equinox" "$GITHUB_WORKSPACE/_candidate/nebula")
+          if [ '${{ matrix.mode }}' = upgrade ]; then
+            args+=("$GITHUB_WORKSPACE/_baseline/deploy" "$GITHUB_WORKSPACE/_baseline/equinox" "$GITHUB_WORKSPACE/_baseline/nebula")
+          fi
+          bash scripts/rehearse-instance-restore.sh "${args[@]}" 2>&1 | tee instance-restore.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: instance-restore-${{ matrix.mode }}-evidence
+          path: |
+            instance-restore.log
+            instance-restore-evidence/
+          retention-days: 14
