@@ -106,6 +106,8 @@ services:
   web:
     build:
       context: ${WEB_SRC:-https://github.com/StrafeChat/web.strafe.chat.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     restart: unless-stopped
     environment:
       STRAFE_API_URL: https://${DOMAIN}/api
@@ -136,16 +138,17 @@ services:
       start_period: 20s
 
   # Applies pending CQL migrations (tracked in schema_migrations) and creates the keyspace
-  # on first start. The API and gateway wait for it to finish. -adopt makes a keyspace
-  # that predates the tracking table (migrated by the old cqlsh loop) record the current
-  # files as applied instead of re-running them - some files are destructive.
+  # on first start. The API and gateway wait for it to finish. Legacy untracked schemas
+  # require an explicit operator adoption after schema verification; never auto-adopt.
   equinox-migrations:
     build:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     depends_on:
       scylla:
         condition: service_healthy
-    command: ["./migrate", "-create-keyspace", "-adopt", "-dir", "/app/migrations"]
+    command: ["./migrate", "-create-keyspace", "-dir", "/app/migrations"]
     environment:
       SCYLLA_HOSTS: scylla
       SCYLLA_KEYSPACE: strafechat
@@ -157,13 +160,15 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--save", "60", "1", "--loglevel", "warning", "--maxmemory", "${REDIS_MAXMEMORY:-512mb}", "--maxmemory-policy", "allkeys-lru"]
+    command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "always", "--loglevel", "warning", "--maxmemory", "${REDIS_MAXMEMORY:-512mb}", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis-data:/data
 
   equinox-api:
     build:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     restart: unless-stopped
     # One is right for nearly every instance. More API replicas share the load behind Caddy
     # (README "Running replicas"); each needs its own snowflake node id, so set
@@ -313,6 +318,8 @@ services:
   equinox-stargate:
     build:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     restart: unless-stopped
     command: ["./stargate"]
     # Gateway replicas split the WebSocket connections between them; presence and the
@@ -335,6 +342,8 @@ services:
   nebula:
     build:
       context: ${NEBULA_SRC:-https://github.com/StrafeChat/nebula.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     restart: unless-stopped
     environment:
       PORT: "4010"
@@ -409,8 +418,7 @@ services:
 
   # The Redis LiveKit nodes share when there is more than one (COMPOSE_PROFILES=...,
   # voice-cluster; README "More LiveKit nodes"). Its own, not the instance's: LiveKit keeps
-  # live room and routing state here that must never be evicted, while the instance's Redis
-  # evicts under memory pressure. Nothing in it outlives the calls, so it is not saved.
+  # live room and routing state here, isolated from the API's durable ID reservations. Nothing in it outlives the calls, so it is not saved.
   # Other nodes reach it on LIVEKIT_REDIS_BIND:LIVEKIT_REDIS_PORT - an address on a private
   # network between the machines (a VPC, WireGuard), never a public one: Redis traffic is
   # not encrypted, and the password is all that guards it.
@@ -458,6 +466,8 @@ services:
   pushgateway:
     build:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
+      args:
+        BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
     profiles: ["pushgateway"]
     restart: unless-stopped
     command: ["./pushgateway"]

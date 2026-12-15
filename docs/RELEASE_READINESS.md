@@ -1,8 +1,11 @@
 # Release readiness review — 2026-12-15
 
-**Verdict: the platform is not ready for a stable release.** Existing component version
+**Verdict at review: the platform is not ready for a stable release.** Existing component version
 numbers do not establish platform stability. Keep development builds identifiable and
 use prereleases for candidate bundles until the blockers below are resolved.
+
+Follow-up remediation and current candidate versions are in [release progress](RELEASE_PROGRESS.md).
+This document preserves the original findings.
 
 This review covers equinox, web.strafe.chat, Nebula, deploy, desktop, mobile and strafe.js.
 It reviews the local working trees, including the unpublished scale-out work. It excludes

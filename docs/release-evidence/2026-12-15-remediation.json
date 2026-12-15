@@ -1,0 +1,123 @@
+{
+  "date": "2026-12-15",
+  "status": "candidate_only",
+  "changes_committed_locally": true,
+  "published": false,
+  "components": {
+    "equinox": {
+      "version": "1.1.0-beta.1",
+      "revision": "d339c2ea75dc5566934d9f92e2660bdc3f5052fd",
+      "branch": "scale-out",
+      "remaining_worktree_changes": "M tmp/build-errors.log"
+    },
+    "nebula": {
+      "version": "0.1.0-beta.1",
+      "revision": "e0575c3d04af138f087be1b8f1c527b64d16ffe6",
+      "branch": "release-readiness",
+      "remaining_worktree_changes": ""
+    },
+    "web.strafe.chat": {
+      "version": "1.0.1-beta.1",
+      "revision": "95aacd5b9ed2d216917060fa7aa818152b32dae3",
+      "branch": "release-readiness",
+      "remaining_worktree_changes": "M docs/pages/04-bots.md"
+    },
+    "desktop": {
+      "version": "1.13.2-beta.1",
+      "revision": "5c12833dcd083e1372f278694565a834c5d6afa4",
+      "branch": "release-readiness",
+      "remaining_worktree_changes": ""
+    },
+    "mobile": {
+      "version": "0.5.5-beta.1",
+      "revision": "3c09ca2a20d12e169f7948ce16ada8db437b8f1a",
+      "branch": "release-readiness",
+      "remaining_worktree_changes": "?? build.log"
+    },
+    "strafe.js": {
+      "version": "2.1.1-beta.1",
+      "revision": "cfc7f987daf88c882cb417ad8705b70b45a5cfd6",
+      "branch": "release-readiness",
+      "remaining_worktree_changes": ""
+    },
+    "deploy": {
+      "version": "0.1.0-beta.1",
+      "revision_note": "The deployment commit containing this evidence identifies its revision."
+    }
+  },
+  "validation": {
+    "backend": "go test ./... and go vet ./... passed; govulncheck v1.11.0 reports zero reachable vulnerabilities, with non-reachable findings remaining for triage",
+    "nebula": "go test -race ./..., go vet ./... and govulncheck passed; listener bind-conflict regression added and passed",
+    "redis": "race-enabled cluster, ID, gateway, federation, spaces, auth, push and webhook checks passed against disposable Redis configured with AOF, appendfsync always and noeviction",
+    "redis_restart": "AOF restart retained ownership and clock state; next atomic reservation continued at sequence 42.",
+    "permissions": "Regression passed across separate services after revocation without cache invalidation; shared permission snapshot cache removed",
+    "replay": "Healthy, missing and unavailable nonce store tests passed; handlers run only once on an accepted signed request",
+    "web": "Typecheck, lint (110 warnings), i18n, permission scan and production build passed; version.json includes candidate version and revision",
+    "mobile": "132 Jest suites / 1500 tests, typecheck, lint (13 warnings), i18n, 34 override contracts, permission scan and drift checks passed; 5 wrapper process-failure probes passed",
+    "mobile_pinned_web": "Its standalone typecheck passed with its own dependencies. They were then preserved outside the native resolution tree to avoid duplicate LiveKit types.",
+    "mobile_export": "Production Android export compiled to Hermes bytecode after Babel Unicode-set lowering; candidate metadata preserves existing push/play/foss configuration",
+    "desktop": "122 tests passed; tar create/extract smoke passed; unpacked Linux app built with Electron 44.12.2 and electron-builder 26.18.0; installed-device/call validation not performed",
+    "sdk": "Publication gate (types/lint/296 tests/audit/build/package/smoke) and API docs/VitePress production build passed; TypeDoc-compatible minimatch retained after major upgrade broke matchOne API",
+    "workflows": "actionlint v1.7.12 passed for all changed workflows; hosted workflows have not run",
+    "deploy": "Both compose renders, setup/update shell syntax, whitespace checks, candidate/lock version checks and rejecting a stable inventory with prerelease or dirty sources passed",
+    "scylla": "Disposable 5.4 startup blocked by exhausted host AIO capacity, even with reduced network allocation; no host limits or existing databases changed. Integration/migration checks added to isolated CI."
+  },
+  "npm_audit": {
+    "mobile": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 33,
+        "high": 0,
+        "critical": 0,
+        "total": 33
+      },
+      "scope": "full tree, including development dependencies"
+    },
+    "desktop": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 11,
+        "high": 0,
+        "critical": 0,
+        "total": 11
+      },
+      "scope": "full tree, including development dependencies"
+    },
+    "web": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "scope": "full tree, including development dependencies"
+    },
+    "sdk": {
+      "counts": {
+        "info": 0,
+        "low": 0,
+        "moderate": 2,
+        "high": 0,
+        "critical": 0,
+        "total": 2
+      },
+      "scope": "full tree, including development dependencies"
+    }
+  },
+  "remaining_gates": [
+    "Scylla integration and migrations in isolated CI",
+    "previous supported release upgrade and consistent backup restoration",
+    "native Windows/macOS/Android/iOS release checks",
+    "packaged encrypted call, recovery and membership rotation matrix",
+    "two-instance permissions/privacy/federation matrix",
+    "moderate advisory, Rust and container image triage",
+    "representative load and bounded soak",
+    "artifact bundle pinned by version, revision and image digest",
+    "outbox causal recovery under stale-owner suspension",
+    "hosted CI and required branch checks"
+  ]
+}

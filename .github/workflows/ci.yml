@@ -1,0 +1,30 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    env:
+      DOMAIN: example.test
+      ACME_EMAIL: admin@example.test
+      NEBULA_UPLOAD_SECRET: ci-only
+      TOTP_ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+      LIVEKIT_API_KEY: ci-only
+      LIVEKIT_API_SECRET: ci-only-secret-at-least-32-characters
+      LIVEKIT_REDIS_ADDRESS: 10.0.0.1:6380
+      LIVEKIT_REDIS_PASSWORD: ci-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify version tag
+        run: |
+          version=$(tr -d '\r\n' < VERSION)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "v$version"; fi
+      - run: sh -n setup.sh update.sh
+      - run: docker compose --env-file /dev/null config --quiet
+      - run: COMPOSE_PROFILES=voice,voice-cluster docker compose --env-file /dev/null config --quiet
+      - run: docker compose --project-directory livekit-node --env-file /dev/null config --quiet
+      - run: git diff --check

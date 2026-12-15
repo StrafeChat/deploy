@@ -1,8 +1,9 @@
 # Releases and version identity
 
 The [2026-12-15 readiness review](RELEASE_READINESS.md) blocks a stable platform release.
-This policy defines the intended release discipline; automation and version stamping
-still need implementation before it can be claimed as an enforced release system.
+Core CI, source metadata and candidate version sources now implement part of this policy;
+see [release progress](RELEASE_PROGRESS.md) for validation and remaining artifact gates.
+Repository protection and hosted workflow results have not been verified locally.
 
 ## Components and bundles
 
@@ -15,13 +16,13 @@ Current sources, as observed in the review:
 
 | Component | Existing version source | Release preparation requirement |
 | --- | --- | --- |
-| equinox API and Stargate | `VERSION` environment default is `1.0.0` | Add a committed authoritative version and stamp binaries/images; share one component version for both binaries |
-| Web | `package.json` (`1.0.0`) | Synchronize lockfile metadata; expose version and commit in build metadata |
-| Nebula | No application semantic version source | Establish a committed version and binary/image metadata |
-| deploy | No semantic version source | Establish a bundle version and compatible pinned component manifest |
-| Desktop | Root `package.json` and `src-tauri/Cargo.toml` (`1.13.1`) | Keep existing line, Cargo/package locks, signed feed and artifact versions consistent |
-| Mobile | `package.json` and `app.json` (`0.5.4`) | Keep existing line; synchronize locks, increment Android versionCode and iOS buildNumber for distributions |
-| strafe.js | `package.json` and `src/util/version.ts` (`2.1.0`) | Synchronize lock and export; preserve current public API versioning |
+| equinox API and Stargate | `internal/buildinfo/VERSION` (`1.1.0-beta.1`) | One component version for both binaries; discovery includes source revision |
+| Web | `package.json` (`1.0.1-beta.1`) | Lockfile metadata matches; `/version.json` includes version and revision |
+| Nebula | `internal/buildinfo/VERSION` (`0.1.0-beta.1`) | Root endpoint includes version and source revision |
+| deploy | `VERSION` (`0.1.0-beta.1`) | Source inventory tool exists; tested artifact bundle manifest remains pending |
+| Desktop | Root `package.json` and `src-tauri/Cargo.toml` (`1.13.2-beta.1`) | Keep existing line, Cargo/package locks, signed feed and artifact versions consistent |
+| Mobile | `package.json` (`0.5.5-beta.1`); app.json native base `0.5.5` plus `extra.releaseVersion` | Keep existing line; synchronize locks, increment Android versionCode and iOS buildNumber for distributions |
+| strafe.js | `package.json` and `src/util/version.ts` (`2.1.1-beta.1`) | Synchronize lock and export; preserve current public API versioning |
 
 Do not reset an existing published version or move an existing tag. Confirm remote release
 history before choosing an initial tag for a component without local tags. Existing
@@ -51,9 +52,9 @@ already released version. Rebuilt artifacts need a new release identity and sign
 
 Candidates use `-beta.N` or `-rc.N` on the intended next version, following the component's
 existing history. Mark them prerelease in the forge and keep them out of stable update
-feeds. In particular, desktop's current workflow hardcodes `prerelease: false` and its
-updater uses the latest release: update and validate channel handling before tagging a
-candidate. Do not silently change installed users from stable to a candidate channel.
+feeds. Desktop now derives its prerelease flag from package metadata and validates the tag
+before builds; its updater still consumes the latest stable release. Verify candidate
+feed behavior before publishing a candidate. Do not silently change installed users from stable to a candidate channel.
 
 A deployment bundle manifest must identify each service version, full source revision,
 image digest, required schema level, compatibility constraints and the web commits
@@ -97,3 +98,11 @@ Secrets, operator domains and `.env` contents never belong in the manifest.
 
 A completed local test run is evidence for that checkout. It is not a substitute for
 these artifact and lifecycle checks, and a numbered prerelease is not a stability claim.
+
+## Inspecting a workspace
+
+`python3 scripts/release-inventory.py --workspace /path/to/StrafeChat` records each
+component's version, full source commit, dirty status and bundled web revision. Add
+`--require-clean` to reject local modifications and untracked files, or `--stable` to also reject any
+prerelease. This is source inventory only; it does not certify compatibility, create
+image digests, publish artifacts or rewrite an operator's `.env`.

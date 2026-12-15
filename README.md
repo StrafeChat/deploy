@@ -507,9 +507,11 @@ order, so an upgrade that adds tables needs nothing manual.
 
 A keyspace that was migrated before this tool existed (by the old `cqlsh` loop) has no
 `schema_migrations` table; the tool refuses to touch it because some migration files drop
-and recreate tables. The compose service passes `-adopt`, which records the current files
-as applied without running anything, once. Only do that when the schema really is
-current - if it is behind, apply the missing files with `cqlsh` first.
+and recreate tables. Compose now refuses that schema rather than adopting it
+automatically. Verify the schema against the known deployed revision first. Only when it
+is current, run `docker compose run --rm equinox-migrations ./migrate -adopt -dir /app/migrations`
+once to record the existing files without executing them. If it is behind, plan and apply
+only the missing changes; never replay the migration directory.
 
 ```bash
 docker compose run --rm equinox-migrations             # in the compose deployment
@@ -520,7 +522,8 @@ go run ./cmd/migrate -adopt                            # existing hand-migrated 
 
 ### Backups
 
-Everything durable is in named volumes: `scylla-data` (all chat data), `nebula-data`
+Everything durable is in named volumes: `scylla-data` (all chat data), `redis-data`
+(the durable ID reservation ledger as well as transient coordination), `nebula-data`
 (uploads, unless you use a bucket), `federation-data` (signing key), `caddy-data`
 (certificates). Snapshot them with your usual volume backup tooling; the signing key
 matters most for identity - if it changes, other instances will re-fetch your public key,
@@ -529,8 +532,8 @@ secrets.
 
 ## Release readiness and versioning
 
-The [release readiness review](docs/RELEASE_READINESS.md) records the current blockers to
-a stable platform release. [Release policy](docs/RELEASES.md) defines component versions,
+The [release progress](docs/RELEASE_PROGRESS.md) records current fixes and remaining
+stable gates; the [original review](docs/RELEASE_READINESS.md) preserves the findings. [Release policy](docs/RELEASES.md) defines component versions,
 commit identity, candidate builds and the validation required before stable tags.
 
 ## Running replicas
@@ -545,7 +548,7 @@ GATEWAY_REPLICAS=2
 # with at least as many ids as replicas.
 SNOWFLAKE_NODE_RANGE=100-131
 # The image proxy's signing key must be the same in every replica. Left empty it is
-# generated into Redis, where memory pressure can evict it; pin it instead:
+# generated into Redis; pin it so proxy URLs survive restoring or replacing Redis:
 #   openssl rand -hex 32
 MEDIA_PROXY_KEY=...
 ```
@@ -573,10 +576,33 @@ What this does not do yet:
   single containers.
 - **Updates restart every replica together**, as compose recreates a service's containers
   at once - the same brief interruption as a single instance.
-- **Redis is evicting.** It runs with `allkeys-lru` within `REDIS_MAXMEMORY`, which is right
-  for its caches but means coordination keys (presence, leases) can be evicted when it is
-  full. Give it headroom (`REDIS_MAXMEMORY`) on a busy instance and watch `evicted_keys` in
-  `docker compose exec redis redis-cli info stats`.
+- **Redis is part of write availability.** It uses `noeviction`, AOF, and `appendfsync
+  always`. Every ID is reserved atomically with lease ownership; a Redis error refuses
+  the operation rather than generating locally. Memory exhaustion rejects writes instead
+  of evicting nonces or ID clocks. Size `REDIS_MAXMEMORY` with headroom and monitor memory,
+  rejected writes and AOF latency. This costs a Redis round trip and durable write per ID.
+  Use the standalone durable Redis configuration; asynchronous replica failover can lose
+  acknowledged reservations and is not supported as an ID authority.
+
+### Upgrading to the release-readiness candidate
+
+Stop every old API and gateway before starting the candidate; old nodes still read the
+unsafe permission cache and generate IDs locally. Do not mix them in a rolling deployment.
+Back up Scylla, uploads, identity/configuration and Redis before the upgrade. Before stopping
+the old Redis, enable its AOF in place (`docker compose exec redis redis-cli CONFIG SET
+appendonly yes`) and wait for `aof_rewrite_in_progress:0` and `aof_last_bgrewrite_status:ok`
+in `INFO persistence`. Then apply the compose configuration, including `appendfsync always`
+and `noeviction`. Do not flush Redis or delete its ID clock keys while writers are live.
+AOF is persistence, not a backup; restore a complete consistent deployment with all writers
+stopped. Validate the restore separately before putting it back in service.
+
+Permission snapshots are now read from Scylla within each authorization operation, avoiding
+stale permissions after revocation or a failed Redis invalidation. Expect more database
+reads. A shared permission cache needs a durable revision protocol before it can return.
+Federation replay checks, periodic claims and outbox lease checks now refuse uncertain
+ownership when Redis fails. HTTP delivery remains retryable and at least once, with
+receiver idempotence required; leases alone do not prove exactly-once delivery or ordering
+when a sender is suspended past its lease.
 
 ## More LiveKit nodes
 
@@ -605,7 +631,7 @@ LIVEKIT_REDIS_PORT=6380
 ```
 
 then `docker compose up -d`. The Redis is LiveKit's alone, kept apart from the instance's
-because the instance's evicts under memory pressure and LiveKit's room state must not be.
+to isolate media routing from the API's durable ID reservations, jobs and caches.
 
 **On each new machine**, copy `livekit-node/` from this repository, fill in its `.env` from
 the instance's (`DOMAIN`, the LiveKit key pair, the Redis address and password) and run
