@@ -826,9 +826,10 @@ uploads made from a mirror, and treating a peer refusal as "this space is gone".
   page.
 - **Read receipts** are not relayed, and presence reaches remote friends and instances
   sharing a space only (not people who merely share a PM).
-- **Several API replicas** would each deliver the same outbox entry (every receiver is
-  idempotent for messages, rooms and reactions, so nothing breaks, but a per-entry claim
-  belongs in front of that step before the API is scaled out).
+- **Several API replicas** share the outbox through a per-peer lease in Redis: one replica
+  drains a peer's queue at a time, in order, and lets go when it is empty. A holder that
+  stalls past the lease (a minute) may repeat one entry after another replica takes over;
+  receivers are idempotent for messages, rooms and reactions.
 - **Media proxying**: attachments are loaded directly from the origin CDN, which exposes the
   reader's IP to that instance. Embed images already go through the reader's instance's own
   image proxy (see Embeds); attachments could go the same way.

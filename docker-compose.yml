@@ -173,6 +173,7 @@ services:
       STARGATE_PORT: "4001"
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SNOWFLAKE_NODE_ID: ${SNOWFLAKE_NODE_ID:-1}
+      SNOWFLAKE_NODE_RANGE: ${SNOWFLAKE_NODE_RANGE:-}
       SCYLLA_HOSTS: scylla
       SCYLLA_KEYSPACE: strafechat
       # Wraps every user's TOTP secret at rest; required, see .env.example.

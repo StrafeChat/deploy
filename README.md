@@ -62,7 +62,7 @@ and you're in.
 | GIF picker | `STRAFE_GIPHY_API_KEY`, `STRAFE_HEYPSTER_API_KEY` | Optional; empty hides the GIF tab behind a "not configured" note. Only the API sees them - it runs the searches itself and never sends a key to browsers. Older versions published them in `https://<your domain>/config.js`, so if you set one before, revoke it with the provider and use a new one. |
 | Image proxy | `MEDIA_PROXY`, `MEDIA_PROXY_KEY`, `MEDIA_PROXY_MAX_MB`, `MEDIA_PROXY_CACHE_TTL`, `MEDIA_PROXY_CACHE_MAX_GB` | On by default; nothing to set. Serves the pictures in bots' embeds from this instance, so the sites they come from never see your users. See below. |
 | Federation | `FEDERATION_ALLOWLIST`, `FEDERATION_BLOCKLIST`, `FEDERATION_SIGNING_KEY`, `DISCOVER_FEDERATION` | Open by default. `DISCOVER_FEDERATION` (on by default) also puts the spaces your peers list on your Discover page, and offers yours to them; a space's managers can opt out of being shared from space settings → Discover. |
-| Tuning | `SNOWFLAKE_NODE_ID`, `LOG_LEVEL`, `SCYLLA_SMP`, `SCYLLA_MEMORY` | |
+| Tuning | `SNOWFLAKE_NODE_ID` (or `SNOWFLAKE_NODE_RANGE` for API replicas), `LOG_LEVEL`, `SCYLLA_SMP`, `SCYLLA_MEMORY` | |
 
 ### Invite-only registration
 
