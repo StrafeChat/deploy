@@ -67,7 +67,8 @@ start_cache() {
 }
 cql() {
   local address
-  address=$(docker inspect --format '{{.NetworkSettings.IPAddress}}' "$1")
+  address=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1")
+  test -n "$address"
   docker exec "$1" cqlsh "$address" -e "$2"
 }
 migrate() {
