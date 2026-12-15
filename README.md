@@ -469,10 +469,16 @@ a self-hosted SFU behind Cloudflare's standard proxy.
 
 It fast-forwards this repository, reports the commit each service would move to, carries
 any settings added upstream into your `.env` (with the comments that explain them, after
-copying the old file aside), pulls the pinned third-party images, rebuilds, and waits until
-every health check passes before saying it is done. If the stack does not come back it
+copying the old file aside), pulls the pinned third-party images, rebuilds - pulling newer
+base images and re-applying Alpine's security updates to every image it builds, which a
+plain `--build` would leave at whatever the first build installed - and waits until every
+health check passes before saying it is done. If the stack does not come back it
 prints what each service is doing and the recent errors rather than leaving you to find
 them.
+
+Caddy and Redis are among the images built here (`images/`): Caddy is the official
+release compiled with a patched Go toolchain and dependency fixes, Redis is upstream's 7.4
+with Alpine's updates applied.
 
 That last part is the reason to prefer it over `git pull && docker compose up -d --build`:
 a setting added upstream is invisible until something that has no default stops the stack,

@@ -19,7 +19,7 @@
 
 services:
   livekit:
-    image: livekit/livekit-server:v1.13
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     # Stopping with a long timeout lets LiveKit drain active rooms. Docker kills it

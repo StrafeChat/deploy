@@ -37,7 +37,11 @@
 
 services:
   caddy:
-    image: caddy:2-alpine
+    # Built from images/caddy: the official release compiled with patched dependencies.
+    build:
+      context: ./images/caddy
+      args:
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     # Evaluate CLOUDFLARE_ORIGIN_CERT as a boolean so CLOUDFLARE_ORIGIN_CERT=false keeps
     # Let's Encrypt ACME active instead of expanding to a missing origin cert directive.
@@ -108,6 +112,7 @@ services:
       context: ${WEB_SRC:-https://github.com/StrafeChat/web.strafe.chat.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     environment:
       STRAFE_API_URL: https://${DOMAIN}/api
@@ -145,6 +150,7 @@ services:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     depends_on:
       scylla:
         condition: service_healthy
@@ -158,7 +164,10 @@ services:
     restart: "no"
 
   redis:
-    image: redis:7-alpine
+    build:
+      context: ./images/redis
+      args:
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "yes", "--appendfsync", "always", "--loglevel", "warning", "--maxmemory", "${REDIS_MAXMEMORY:-512mb}", "--maxmemory-policy", "noeviction"]
     volumes:
@@ -169,6 +178,7 @@ services:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     # One is right for nearly every instance. More API replicas share the load behind Caddy
     # (README "Running replicas"); each needs its own snowflake node id, so set
@@ -320,6 +330,7 @@ services:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     command: ["./stargate"]
     # Gateway replicas split the WebSocket connections between them; presence and the
@@ -344,6 +355,7 @@ services:
       context: ${NEBULA_SRC:-https://github.com/StrafeChat/nebula.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     environment:
       PORT: "4010"
@@ -376,7 +388,7 @@ services:
   # it to COMPOSE_PROFILES when voice is turned on).
   livekit:
     profiles: ["voice"]
-    image: livekit/livekit-server:v1.13
+    image: livekit/livekit-server:v1.14.0
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     ports:
@@ -424,7 +436,10 @@ services:
   # not encrypted, and the password is all that guards it.
   livekit-redis:
     profiles: ["voice-cluster"]
-    image: redis:7-alpine
+    build:
+      context: ./images/redis
+      args:
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     restart: unless-stopped
     entrypoint:
       - sh
@@ -468,6 +483,7 @@ services:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
       args:
         BUILDKIT_CONTEXT_KEEP_GIT_DIR: "1"
+        OS_PACKAGES_REFRESH: ${OS_PACKAGES_REFRESH:-}
     profiles: ["pushgateway"]
     restart: unless-stopped
     command: ["./pushgateway"]

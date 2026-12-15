@@ -207,11 +207,21 @@ if [ -n "$livekit_key" ]; then
 fi
 
 bold "Pulling third-party images"
-# --ignore-buildable: the three StrafeChat services are built here, not pulled; this is
-# ScyllaDB, Redis, Caddy, LiveKit and Cap picking up their pinned tags.
+# --ignore-buildable: the StrafeChat services, Caddy and Redis are built here, not pulled;
+# this is ScyllaDB, LiveKit and Cap picking up their pinned tags.
 docker compose pull --ignore-buildable --quiet 2>/dev/null || docker compose pull --ignore-pull-failures
 
-bold "Rebuilding and restarting"
+bold "Rebuilding"
+# Every image applies Alpine's package updates at build time. Docker would reuse that layer
+# from the first build forever, so each run passes a new OS_PACKAGES_REFRESH to re-apply
+# them, and --pull fetches newer base images (golang, alpine, caddy, redis, nginx) too.
+export OS_PACKAGES_REFRESH="$(date -u +%Y%m%dT%H%M%SZ)"
+if ! docker compose build --pull; then
+  err "the build failed - nothing was restarted, the instance is still running as it was."
+  exit 1
+fi
+
+bold "Restarting"
 # --wait holds until every healthcheck passes and the migration container has exited
 # cleanly, so this command finishing means the instance is actually serving.
 if docker compose up -d --build --wait --wait-timeout 600; then

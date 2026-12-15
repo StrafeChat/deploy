@@ -28,3 +28,45 @@ jobs:
       - run: COMPOSE_PROFILES=voice,voice-cluster docker compose --env-file /dev/null config --quiet
       - run: docker compose --project-directory livekit-node --env-file /dev/null config --quiet
       - run: git diff --check
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Build Caddy and Redis
+        run: |
+          docker build --pull -t strafe-ci-caddy images/caddy
+          docker build --pull -t strafe-ci-redis images/redis
+      - name: Validate the Caddyfile with the built Caddy
+        run: |
+          docker run --rm -e DOMAIN=example.test -e ACME_EMAIL=admin@example.test \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" --entrypoint sh strafe-ci-caddy -c \
+            ': > /tmp/tls.caddy; echo "trusted_proxies static private_ranges" > /tmp/proxies.caddy; caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile'
+      - name: Known vulnerabilities in the Caddy binary
+        # go-jose v3 has no fixed release; it is linked through Caddy's internal CA
+        # (caddypki), which this deployment does not configure. Anything else fails.
+        run: |
+          cid=$(docker create strafe-ci-caddy)
+          docker cp "$cid:/usr/bin/caddy" ./caddy-bin
+          docker rm "$cid"
+          go run golang.org/x/vuln/cmd/govulncheck@latest -mode=binary -format json ./caddy-bin > govuln.json
+          python3 - <<'PY'
+          import json
+          allowed = {"github.com/go-jose/go-jose/v3"}
+          found = set()
+          dec = json.JSONDecoder(); text = open("govuln.json").read(); i = 0
+          while i < len(text):
+              while i < len(text) and text[i].isspace(): i += 1
+              if i >= len(text): break
+              obj, i = dec.raw_decode(text, i)
+              f = obj.get("finding")
+              if f and f.get("trace") and f["trace"][0].get("function"):
+                  found.add((f["osv"], f["trace"][0].get("module")))
+          bad = sorted(x for x in found if x[1] not in allowed)
+          print("findings:", sorted(found))
+          if bad:
+              raise SystemExit(f"unexpected vulnerabilities in Caddy: {bad}")
+          PY
