@@ -9,7 +9,9 @@ name: Release bundle
 on:
   push:
     tags: ['v*']
-    # Also whenever the pipeline itself changes, as a non-strict check run.
+    # Also a branch push that changes the pipeline itself, as a non-strict check run (the
+    # path filter applies to branch pushes only; a tag push always runs).
+    branches: ['**']
     paths: ['scripts/release-bundle.py', '.github/workflows/release-bundle.yml']
   workflow_dispatch:
 permissions:
