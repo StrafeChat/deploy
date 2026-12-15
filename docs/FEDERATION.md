@@ -827,9 +827,15 @@ uploads made from a mirror, and treating a peer refusal as "this space is gone".
 - **Read receipts** are not relayed, and presence reaches remote friends and instances
   sharing a space only (not people who merely share a PM).
 - **Several API replicas** share the outbox through a per-peer lease in Redis: one replica
-  drains a peer's queue at a time, in order, and lets go when it is empty. A holder that
-  stalls past the lease (a minute) may repeat one entry after another replica takes over;
-  receivers are idempotent for messages, rooms and reactions.
+  drains a peer's queue at a time, in order, and lets go when it is empty. Before each send
+  and each delete the worker renews the lease with a check that fails if it lapsed even
+  briefly, and each send must end ten seconds before the lease could pass to another
+  replica, so a holder that stalls past the lease (a minute) and resumes drops what it read
+  and sends and deletes nothing more. If Redis cannot confirm the lease, delivery waits.
+  What is left: a request already on the wire when its sender stalled can still reach the
+  peer after the next holder's sends (at most once per stall, and within the five-minute
+  signature window), which shows as a repeated or late relay; receivers are idempotent
+  for messages, rooms and reactions.
 - **Media proxying**: attachments are loaded directly from the origin CDN, which exposes the
   reader's IP to that instance. Embed images already go through the reader's instance's own
   image proxy (see Embeds); attachments could go the same way.
