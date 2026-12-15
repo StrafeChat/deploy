@@ -1,0 +1,155 @@
+{
+  "date": "2026-12-15",
+  "status": "candidate_only",
+  "published": false,
+  "components": {
+    "equinox": {
+      "version": "1.1.0-beta.1",
+      "branch": "scale-out",
+      "revision": "a3550d4e3e8e088b482d4af65cc7a481b58ae237"
+    },
+    "nebula": {
+      "version": "0.1.0-beta.1",
+      "branch": "release-readiness",
+      "revision": "d0764f03928ecdd4492cfb507386f516469c4218"
+    },
+    "web.strafe.chat": {
+      "version": "1.0.1-beta.1",
+      "branch": "release-readiness",
+      "revision": "d1435848c672f6ffeaec9f7050712945a80fd1a4"
+    },
+    "desktop": {
+      "version": "1.13.2-beta.1",
+      "branch": "release-readiness",
+      "revision": "7c4891f4cddf9091c52e2bd90dcf1b21263ec362"
+    },
+    "mobile": {
+      "version": "0.5.5-beta.1",
+      "branch": "release-readiness",
+      "revision": "4ed76e5c24320c75950c56d6dd32b28a9e338b2f"
+    },
+    "strafe.js": {
+      "version": "2.1.1-beta.1",
+      "branch": "release-readiness",
+      "revision": "c1741c32f0d3d15063385ebe22630c6c8c125408"
+    },
+    "deploy": {
+      "version": "0.1.0-beta.1",
+      "branch": "scale-out",
+      "revision_note": "The deployment commit containing this evidence identifies its revision."
+    }
+  },
+  "hosted_runs": {
+    "deploy": {
+      "ci": "https://github.com/StrafeChat/deploy/actions/runs/49635811849",
+      "database_restore_rehearsal": "https://github.com/StrafeChat/deploy/actions/runs/49628672268",
+      "result": "success",
+      "revision_short": "88153ef (restore rehearsal at b5f8736)"
+    },
+    "equinox": {
+      "ci": "https://github.com/StrafeChat/equinox/actions/runs/49635786553",
+      "integration": "https://github.com/StrafeChat/equinox/actions/runs/49630910818",
+      "result": "success"
+    },
+    "nebula": {
+      "ci": "https://github.com/StrafeChat/nebula/actions/runs/49635794957",
+      "result": "success"
+    },
+    "web.strafe.chat": {
+      "ci": "https://github.com/StrafeChat/web.strafe.chat/actions/runs/49635804915",
+      "result": "success"
+    },
+    "mobile": {
+      "build_apps": "https://github.com/StrafeChat/mobile/actions/runs/49629163667",
+      "jobs": {
+        "validate": "success",
+        "android_foss": "success",
+        "android_play": "success",
+        "ios_simulator": "success"
+      },
+      "revision_short": "4ed76e5"
+    },
+    "desktop": {
+      "ci": "https://github.com/StrafeChat/desktop/actions/runs/49631569652",
+      "revision_short": "7c4891f",
+      "jobs": {
+        "electron": "success",
+        "rust_audit": "success",
+        "windows_x86_64": "success",
+        "macos_aarch64": "success",
+        "macos_x86_64": "not run: no hosted runner acquired the job on two attempts (GitHub capacity)"
+      },
+      "macos_x86_64_last_pass": {
+        "run": "https://github.com/StrafeChat/desktop/actions/runs/49629032331",
+        "revision_short": "0edd7d0",
+        "note": "7c4891f then passed explicit --bundles app,dmg on macOS; verified on aarch64 only"
+      }
+    },
+    "strafe.js": {
+      "ci": "https://github.com/StrafeChat/strafe.js/actions/runs/49626498053",
+      "result": "success"
+    }
+  },
+  "image_scans": {
+    "tool": "Trivy (aquasec/trivy:latest), HIGH/CRITICAL, local scan 2026-12-15",
+    "livekit_server": {
+      "v1.13": {
+        "high": 10
+      },
+      "v1.14.0": {
+        "high": 0,
+        "critical": 0
+      }
+    },
+    "caddy": {
+      "upstream_2.11.9": {
+        "trivy_high": 10,
+        "govulncheck_binary_findings": 18,
+        "built_with": "go1.27.3"
+      },
+      "images/caddy": {
+        "trivy_high": 1,
+        "govulncheck_binary_findings": 4,
+        "remaining_module": "github.com/go-jose/go-jose/v3 (no fixed release; linked via caddypki, not configured)",
+        "built_with": "go1.27.5"
+      }
+    },
+    "redis": {
+      "redis:7-alpine (7.4.12)": {
+        "high": 7
+      },
+      "images/redis": {
+        "high": 0
+      }
+    },
+    "nginx": {
+      "nginx:1.30-alpine": {
+        "high": 3
+      },
+      "with apk upgrade": {
+        "high": 0
+      }
+    }
+  },
+  "livekit_validation": {
+    "version": "1.14.0",
+    "tool": "lk perf load-test (not Strafe encrypted clients)",
+    "cross_node_relay": "6/6 rooms carried media signalling via one node; nodes in separate Docker networks sharing only Redis",
+    "node_failure": "rooms hosted on the killed node active again on the survivor 13-14 s later",
+    "single_node_empty_redis": "starts, no Redis connection attempted",
+    "drain_on_stop": "stop returned after 20 s, when the 19 s remaining call ended"
+  },
+  "refresh_build_arg": "OS_PACKAGES_REFRESH: repeated value reused the cache, new value re-fetched the Alpine index (redis image, local)",
+  "remaining_gates": [
+    "Scylla integration and migrations in isolated CI",
+    "previous supported release upgrade and consistent backup restoration",
+    "native Windows/macOS/Android/iOS release checks",
+    "packaged encrypted call, recovery and membership rotation matrix",
+    "two-instance permissions/privacy/federation matrix",
+    "moderate advisory, Rust and container image triage",
+    "representative load and bounded soak",
+    "artifact bundle pinned by version, revision and image digest",
+    "outbox causal recovery under stale-owner suspension",
+    "hosted CI and required branch checks"
+  ]
+}

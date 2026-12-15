@@ -3,7 +3,8 @@
 The [2026-12-15 readiness review](RELEASE_READINESS.md) blocks a stable platform release.
 Core CI, source metadata and candidate version sources now implement part of this policy;
 see [release progress](RELEASE_PROGRESS.md) for validation and remaining artifact gates.
-Repository protection and hosted workflow results have not been verified locally.
+[Candidate validation](RELEASE_VALIDATION.md) records hosted workflow results and remaining
+branch-rule requirements.
 
 ## Components and bundles
 

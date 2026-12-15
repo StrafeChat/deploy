@@ -2,6 +2,7 @@
 
 The platform remains a candidate. This follows the [original review](RELEASE_READINESS.md)
 and records changes made in response to it; it is not a stable-release approval.
+Hosted checks and later findings are in [candidate validation](RELEASE_VALIDATION.md).
 
 ## Fixed in source
 
@@ -80,8 +81,8 @@ starts isolated Redis and Scylla and rehearses fresh migrations plus an idempote
 Mobile and desktop release build jobs now depend on validation; desktop's prerelease flag
 comes from its package version. Version/tag consistency checks are included. The SDK's
 prepublish command now includes types, lint, tests and a high-severity dependency gate.
-These workflow files have been checked locally but have not run on the forge, and branch
-protection has not been configured or verified.
+These workflows were checked locally and have now run on the forge; see the validation
+follow-up for exact commit/job results and branch-rule gaps.
 
 ## Validation and remaining work
 
@@ -93,7 +94,8 @@ and dependency counts.
 
 The host's native AIO capacity is exhausted by existing workloads, so disposable Scylla
 could not start even with a reduced networking allocation. Existing instances and host
-limits were not modified. Database integration and migration CI must pass before release.
+limits were not modified. The later hosted migration lifecycle and cold-volume restore
+rehearsals ran against isolated Scylla; the validation follow-up records integration results.
 
 Still required: a previous-version upgrade and consistent backup/restore rehearsal;
 Windows/macOS and Android/iOS native release results; packaged call/key recovery and
@@ -105,5 +107,5 @@ artifact or compatibility validation.
 
 Upgrade all old API/gateway processes together and apply the Redis persistence settings
 before using the candidate. Follow the README's upgrade/backup notes. The workspace's
-unversioned development compose was adjusted to the same Redis policy too. No tag,
-artifact publication or live deployment is part of this remediation.
+unversioned development compose was adjusted to the same Redis policy too. Candidate branches have since been pushed with permission and CI retains temporary build
+artifacts. No release tag, public package, update feed or live deployment was published.
