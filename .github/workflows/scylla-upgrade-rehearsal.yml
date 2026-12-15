@@ -99,6 +99,8 @@ jobs:
           done
           docker logs ci-scylla
           exit 1
+      - name: Download modules (retried; the proxy has dropped streams mid-run)
+        run: for attempt in 1 2 3 4; do go mod download && exit 0; sleep 15; done; exit 1
       - run: go test -race -p 1 -count=1 ./...
       - name: Fresh migration and idempotent rerun
         run: |
@@ -119,7 +121,8 @@ jobs:
           set -euo pipefail
           printf '| Image | Digest | HIGH | CRITICAL |\n| --- | --- | --- | --- |\n' > scylla-image-scan.md
           for image in scylladb/scylla:5.4 scylladb/scylla:6.0.4 scylladb/scylla:6.1.5 scylladb/scylla:6.2.3 \
-                       scylladb/scylla:2025.1.17 scylladb/scylla:2026.1.16 scylladb/scylla:2026.4.1; do
+                       scylladb/scylla:2025.1.17 scylladb/scylla:2026.1.16 scylladb/scylla:2026.1.17 \
+                       scylladb/scylla:2026.1.18 scylladb/scylla:2026.4.1; do
             docker pull -q "$image" >/dev/null
             file=$(echo "$image" | tr '/:' '__').json
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" \
@@ -129,6 +132,15 @@ jobs:
             critical=$(jq '[.Results[]?.Vulnerabilities[]? | select(.Severity=="CRITICAL")] | length' "$file")
             digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$image")
             printf '| %s | `%s` | %s | %s |\n' "$image" "${digest#*@}" "$high" "$critical" >> scylla-image-scan.md
+            # What the image phones home with: the housekeeping version check and its switch.
+            {
+              echo "## $image"
+              docker run --rm --entrypoint sh "$image" -c '
+                cat /scylla-housekeeping-service.sh 2>/dev/null || echo "(no housekeeping service script)"
+                grep -n "version_url =" /opt/scylladb/scripts/libexec/scylla-housekeeping 2>/dev/null
+                grep -n "disable.version.check\|housekeeping" /commandlineparser.py /scyllasetup.py 2>/dev/null
+                grep -n -i "telemetry\|license" /etc/scylla/scylla.yaml 2>/dev/null | head -n 20' || true
+            } >> scylla-image-housekeeping.txt
             docker rmi "$image" >/dev/null || true
           done
           cat scylla-image-scan.md
@@ -139,5 +151,6 @@ jobs:
           name: scylla-image-scan
           path: |
             scylla-image-scan.md
+            scylla-image-housekeeping.txt
             *.json
           retention-days: 14

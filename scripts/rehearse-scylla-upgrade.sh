@@ -168,6 +168,17 @@ for i in $(seq 1 $((${#path[@]} - 1))); do
     stop_db "$previous"
   fi
   container="$name-$i"
+  # Up to 2025.1 the image is Ubuntu and starts as root; from 2026.1 it is UBI and runs as
+  # the image's own scylla user, which cannot write a data directory the older image
+  # created. Hand the volume to that user first (docs/SCYLLA_UPGRADE.md, step 5).
+  image_user=$(docker image inspect -f '{{.Config.User}}' "$image")
+  echo "image user: ${image_user:-root}"
+  docker run --rm -v "$volume:/v" "$utility_image" stat -c 'volume owner before: %u:%g' /v
+  if [ -n "$image_user" ] && [ "$image_user" != root ] && [ "$image_user" != 0 ]; then
+    owner="$(docker run --rm --entrypoint id "$image" -u):$(docker run --rm --entrypoint id "$image" -g)"
+    docker run --rm -v "$volume:/v" "$utility_image" chown -R "$owner" /v
+    echo "volume handed to $image_user ($owner)"
+  fi
   started=$SECONDS
   start_db "$container" "$image" "$volume"
   elapsed=$((SECONDS - started))
