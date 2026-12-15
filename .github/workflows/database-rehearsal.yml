@@ -1,0 +1,41 @@
+name: Database restore rehearsal
+on:
+  push:
+    branches: [scale-out]
+    paths:
+      - scripts/rehearse-database.sh
+      - .github/workflows/database-rehearsal.yml
+  workflow_dispatch:
+    inputs:
+      equinox_ref:
+        description: Equinox commit or candidate ref to validate
+        default: scale-out
+        required: true
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          ref: ${{ inputs.equinox_ref || 'scale-out' }}
+          path: _equinox
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: _equinox/go.sum
+      - name: Rehearse cold restore of synthetic records
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/rehearse-database.sh "$GITHUB_WORKSPACE/_equinox" 2>&1 | tee database-rehearsal.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: database-rehearsal-evidence
+          path: database-rehearsal.log
+          retention-days: 14
