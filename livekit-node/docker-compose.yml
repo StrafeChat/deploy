@@ -1,0 +1,61 @@
+# One more LiveKit node for a StrafeChat instance, on a machine of its own.
+#
+#   cp .env.example .env     # fill it in from the instance's .env
+#   docker compose up -d
+#
+# The node joins the instance's LiveKit cluster through the shared Redis (the instance runs
+# it with COMPOSE_PROFILES=...,voice-cluster) and takes calls from then on: LiveKit puts new
+# rooms using its load-aware routing. Clients still signal through the instance's own address
+# (wss://$DOMAIN/livekit); a node that hosts their room is reached through Redis, so this
+# machine's signalling port stays private. Only the media goes straight here, so open:
+#   7881/tcp            ICE over TCP, for clients whose network blocks UDP
+#   50000-50200/udp     media
+#   3478/udp            the built-in TURN relay, for clients behind strict NATs
+# and let this machine reach the instance's LIVEKIT_REDIS_BIND:LIVEKIT_REDIS_PORT over the
+# private network. See README "More LiveKit nodes".
+#
+# Media is end-to-end encrypted by the clients before it gets here: a node relays packets it
+# cannot read, exactly like the instance's own.
+
+services:
+  livekit:
+    image: livekit/livekit-server:v1.13
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    # Stopping with a long timeout lets LiveKit drain active rooms. Docker kills it
+    # when the timeout expires, even if calls remain; increase it for longer calls.
+    stop_grace_period: 10m
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "7881:7881/tcp"
+      - "50000-50200:50000-50200/udp"
+      - "3478:3478/udp"
+    environment:
+      # Room settings must match the instance's node (deploy/docker-compose.yml), or a call
+      # behaves differently depending on which node it lands on.
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          port_range_start: 50000
+          port_range_end: 50200
+          use_external_ip: ${LIVEKIT_USE_EXTERNAL_IP:-true}
+          node_ip: ${LIVEKIT_NODE_IP:-}
+        keys:
+          ${LIVEKIT_API_KEY:?copy LIVEKIT_API_KEY from the instance's .env}: ${LIVEKIT_API_SECRET:?copy LIVEKIT_API_SECRET from the instance's .env}
+        redis:
+          address: "${LIVEKIT_REDIS_ADDRESS:?the instance's LIVEKIT_REDIS_BIND:LIVEKIT_REDIS_PORT}"
+          password: "${LIVEKIT_REDIS_PASSWORD:?copy LIVEKIT_REDIS_PASSWORD from the instance's .env}"
+        webhook:
+          api_key: ${LIVEKIT_API_KEY}
+          urls:
+            - https://${DOMAIN:?the instance's DOMAIN}/api/voice/webhook
+        turn:
+          enabled: true
+          udp_port: 3478
+          domain: ${LIVEKIT_TURN_DOMAIN:-${DOMAIN}}
+        room:
+          empty_timeout: 60
+          departure_timeout: 10
+        logging:
+          level: ${LIVEKIT_LOG_LEVEL:-warn}

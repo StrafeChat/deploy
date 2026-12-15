@@ -387,6 +387,12 @@ services:
           node_ip: ${LIVEKIT_NODE_IP:-}
         keys:
           ${LIVEKIT_API_KEY:-}: ${LIVEKIT_API_SECRET:-}
+        # Empty (the default): a single node. Set to livekit-redis:6379 with the
+        # voice-cluster profile and more LiveKit nodes join this one (README "More LiveKit
+        # nodes"); every node then shares rooms, routing and signalling through it.
+        redis:
+          address: "${LIVEKIT_REDIS_ADDRESS:-}"
+          password: "${LIVEKIT_REDIS_PASSWORD:-}"
         webhook:
           api_key: ${LIVEKIT_API_KEY:-}
           urls:
@@ -400,6 +406,31 @@ services:
           departure_timeout: 10
         logging:
           level: ${LIVEKIT_LOG_LEVEL:-warn}
+
+  # The Redis LiveKit nodes share when there is more than one (COMPOSE_PROFILES=...,
+  # voice-cluster; README "More LiveKit nodes"). Its own, not the instance's: LiveKit keeps
+  # live room and routing state here that must never be evicted, while the instance's Redis
+  # evicts under memory pressure. Nothing in it outlives the calls, so it is not saved.
+  # Other nodes reach it on LIVEKIT_REDIS_BIND:LIVEKIT_REDIS_PORT - an address on a private
+  # network between the machines (a VPC, WireGuard), never a public one: Redis traffic is
+  # not encrypted, and the password is all that guards it.
+  livekit-redis:
+    profiles: ["voice-cluster"]
+    image: redis:7-alpine
+    restart: unless-stopped
+    entrypoint:
+      - sh
+      - -c
+      - |
+        if [ -z "$$LIVEKIT_REDIS_PASSWORD" ]; then
+          echo "LIVEKIT_REDIS_PASSWORD is not set - see .env.example" >&2
+          exit 1
+        fi
+        exec redis-server --requirepass "$$LIVEKIT_REDIS_PASSWORD" --maxmemory-policy noeviction --save "" --appendonly no --loglevel warning
+    environment:
+      LIVEKIT_REDIS_PASSWORD: ${LIVEKIT_REDIS_PASSWORD:-}
+    ports:
+      - "${LIVEKIT_REDIS_BIND:-127.0.0.1}:${LIVEKIT_REDIS_PORT:-6380}:6379"
 
   # Cap (trycap.dev): the optional self-hosted captcha, for instances that pick
   # CAPTCHA_PROVIDER=cap instead of the built-in ALTCHA. Only started when you ask for it:

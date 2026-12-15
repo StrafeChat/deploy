@@ -572,6 +572,53 @@ What this does not do yet:
   full. Give it headroom (`REDIS_MAXMEMORY`) on a busy instance and watch `evicted_keys` in
   `docker compose exec redis redis-cli info stats`.
 
+## More LiveKit nodes
+
+The bundled LiveKit server carries calls for a good-sized instance. When calls outgrow the
+host - LiveKit is mostly network and CPU - more LiveKit nodes on other machines take some of
+them. A call lives on one node; LiveKit selects an available node using its load-aware
+routing. One large call must still fit on one node.
+
+Nothing changes for clients or the API: everyone still signals through
+`wss://$DOMAIN/livekit`, and a node that hosts the call is reached through a Redis the nodes
+share. Only the media goes straight to the hosting node, end-to-end encrypted as always, so
+another node never needs its signalling port open - only its media ports, and a route to
+that Redis.
+
+**On the instance**, give the nodes their shared Redis and point the bundled node at it:
+
+```env
+COMPOSE_PROFILES=voice,voice-cluster          # keep the profiles you already had
+LIVEKIT_REDIS_ADDRESS=livekit-redis:6379
+LIVEKIT_REDIS_PASSWORD=...                    # openssl rand -hex 32
+# Where the other machines reach it: this host's address on a private network between
+# them (a VPC, WireGuard, Tailscale). Never a public address - Redis traffic is not
+# encrypted. Allow only the node machines to it in the firewall.
+LIVEKIT_REDIS_BIND=10.0.0.1
+LIVEKIT_REDIS_PORT=6380
+```
+
+then `docker compose up -d`. The Redis is LiveKit's alone, kept apart from the instance's
+because the instance's evicts under memory pressure and LiveKit's room state must not be.
+
+**On each new machine**, copy `livekit-node/` from this repository, fill in its `.env` from
+the instance's (`DOMAIN`, the LiveKit key pair, the Redis address and password) and run
+`docker compose up -d` there. Open `7881/tcp`, `50000-50200/udp` and `3478/udp` on that
+machine, the same as on the instance. Its calls report to the API through
+`https://$DOMAIN/api/voice/webhook`, signed with the shared key.
+
+If a media node fails, its calls are interrupted and clients may reconnect to another
+node. Recovery time depends on failure detection and the client; uninterrupted failover is
+not guaranteed. To retire a node, run `docker compose stop -t 600`: it takes no new rooms
+and waits for active rooms to end, up to that timeout, after which Docker kills it. Choose
+a longer timeout for longer calls.
+
+This adds media capacity, but the bundled node remains the single signalling and server
+API entry point. Its loss prevents new joins and can interrupt calls on other nodes. The
+shared LiveKit Redis is also a single point of failure. Highly available signalling and
+Redis require a further deployment layer. The multi-node CLI checks cover routing and
+media transport; Strafe client E2EE reconnect behaviour still needs an end-to-end check.
+
 ## Federation
 
 Federation is on whenever `DOMAIN` is set (which this compose always does). Your instance

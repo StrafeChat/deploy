@@ -34,6 +34,16 @@ WebSocket through Caddy at `/livekit`, and publishes the media ports straight fr
 LiveKit container: `7881/tcp` (ICE over TCP), `50000-50200/udp` (media), `3478/udp`
 (built-in TURN). LiveKit discovers its public IP through STUN; `LIVEKIT_NODE_IP` pins it.
 
+More LiveKit nodes can share the load (deploy README, "More LiveKit nodes"): they join
+through a Redis of their own (`livekit-redis`, profile `voice-cluster`), LiveKit places each
+room on one node, and a client signalling through the instance's node is relayed to the
+hosting node over that Redis - so `LIVEKIT_URL` and `LIVEKIT_INTERNAL_URL` stay the
+instance's, and the server API answers for every node's rooms. A node that dies takes its
+rooms with it; clients may reconnect and recreate rooms on another node. Reconnect timing
+and Strafe client E2EE recovery are not guaranteed by this deployment configuration.
+The bundled node is still the single signalling/API entry point, and the shared Redis
+is another single point of failure. See the README for draining and availability limits.
+
 ## Data model
 
 A **voice state** (`voice.State`) is one user in one voice room - Discord's VoiceState:
