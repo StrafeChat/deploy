@@ -527,6 +527,51 @@ matters most for identity - if it changes, other instances will re-fetch your pu
 but nothing else breaks. Keep `.env` somewhere safe too: it holds the upload and captcha
 secrets.
 
+## Running replicas
+
+One API and one gateway carry a lot; most instances never need more. When one becomes
+the bottleneck, run several of either on the same host and Caddy balances across them:
+
+```env
+API_REPLICAS=3
+GATEWAY_REPLICAS=2
+# Every API replica needs its own snowflake node id: a range, unique to this instance,
+# with at least as many ids as replicas.
+SNOWFLAKE_NODE_RANGE=100-131
+# The image proxy's signing key must be the same in every replica. Left empty it is
+# generated into Redis, where memory pressure can evict it; pin it instead:
+#   openssl rand -hex 32
+MEDIA_PROXY_KEY=...
+```
+
+then `docker compose up -d`. Caddy looks the containers up every 10 seconds, so changing a
+count needs no Caddy restart, and a replica that stops answering is skipped while its
+requests go to the others.
+
+Nothing else needs configuring; the replicas coordinate through Redis:
+
+- **Presence** is decided across every gateway: someone is online while any gateway holds
+  one of their connections, and the per-account connection limit counts all of them. A
+  gateway that crashes is noticed by the others within about 40 seconds and its users'
+  presence corrected.
+- **Federation** sends each peer's queue from one API replica at a time, in order.
+- **Background jobs** (thread auto-archive, cache and orphan-upload sweeps, the Discover
+  refresh, birthdays) run on one replica per round.
+- **Ids**: each API replica leases a snowflake node id from the range. A replica that finds
+  every id taken refuses to start, and says to widen the range.
+
+What this does not do yet:
+
+- **It is one host.** Replicas share its CPU, memory and network; they help when one
+  process is the limit, not the machine. Redis, ScyllaDB, LiveKit and Nebula are still
+  single containers.
+- **Updates restart every replica together**, as compose recreates a service's containers
+  at once - the same brief interruption as a single instance.
+- **Redis is evicting.** It runs with `allkeys-lru` within `REDIS_MAXMEMORY`, which is right
+  for its caches but means coordination keys (presence, leases) can be evicted when it is
+  full. Give it headroom (`REDIS_MAXMEMORY`) on a busy instance and watch `evicted_keys` in
+  `docker compose exec redis redis-cli info stats`.
+
 ## Federation
 
 Federation is on whenever `DOMAIN` is set (which this compose always does). Your instance

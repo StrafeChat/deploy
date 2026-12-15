@@ -12,6 +12,10 @@
 #   /livekit/*              -> livekit (voice/video signalling; media goes direct, see below)
 #   /.well-known/strafe     -> equinox (federation discovery document)
 #
+# The API and the gateway can each run as several replicas on this host (API_REPLICAS,
+# GATEWAY_REPLICAS); Caddy balances across however many are running. See README
+# "Running replicas".
+#
 # One domain, one certificate, and the instance's federation domain is simply $DOMAIN.
 #
 # The three services are built straight from their GitHub repositories, so this repo is all
@@ -161,6 +165,11 @@ services:
     build:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
     restart: unless-stopped
+    # One is right for nearly every instance. More API replicas share the load behind Caddy
+    # (README "Running replicas"); each needs its own snowflake node id, so set
+    # SNOWFLAKE_NODE_RANGE before raising this.
+    deploy:
+      replicas: ${API_REPLICAS:-1}
     depends_on:
       redis:
         condition: service_started
@@ -306,6 +315,10 @@ services:
       context: ${EQUINOX_SRC:-https://github.com/StrafeChat/equinox.git#dev}
     restart: unless-stopped
     command: ["./stargate"]
+    # Gateway replicas split the WebSocket connections between them; presence and the
+    # per-account connection cap span all of them (README "Running replicas").
+    deploy:
+      replicas: ${GATEWAY_REPLICAS:-1}
     depends_on:
       redis:
         condition: service_started

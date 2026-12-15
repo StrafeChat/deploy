@@ -5,6 +5,37 @@
 	}
 }
 
+# The API and the gateway may run as several replicas (API_REPLICAS, GATEWAY_REPLICAS):
+# Caddy looks up every container behind the service name every 10 s and balances across
+# them, and a replica that refuses connections is skipped for 30 s and the request tried on
+# another. With one replica this is the same as proxying to it directly.
+(api) {
+	reverse_proxy {
+		dynamic a {
+			name equinox-api
+			port 4000
+			refresh 10s
+		}
+		lb_policy round_robin
+		lb_try_duration 5s
+		fail_duration 30s
+	}
+}
+
+(gateway) {
+	reverse_proxy {
+		dynamic a {
+			name equinox-stargate
+			port 4001
+			refresh 10s
+		}
+		# A socket stays where it lands, so new ones go where the fewest are.
+		lb_policy least_conn
+		lb_try_duration 5s
+		fail_duration 30s
+	}
+}
+
 {$DOMAIN} {
 	# Running proxied behind Cloudflare (orange cloud)? Caddy cannot complete Let's
 	# Encrypt's TLS-ALPN challenge through the proxy, so serve a Cloudflare Origin
@@ -32,17 +63,17 @@
 
 	# Federation discovery must be at the instance's bare domain.
 	handle /.well-known/strafe {
-		reverse_proxy equinox-api:4000
+		import api
 	}
 
 	# REST API (the prefix is stripped; equinox routes have no /api).
 	handle_path /api/* {
-		reverse_proxy equinox-api:4000
+		import api
 	}
 
 	# WebSocket gateway.
 	handle_path /gateway/* {
-		reverse_proxy equinox-stargate:4001
+		import gateway
 	}
 
 	# Uploads / avatars / emoji / attachments.
