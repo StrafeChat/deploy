@@ -136,8 +136,9 @@ Every image applied `apk upgrade` once and Docker then reused that layer, so a l
 rebuild kept the first build's packages. API, Nebula, web, Caddy and Redis now take an
 `OS_PACKAGES_REFRESH` build argument, and `update.sh` builds with `--pull` and a new value
 each run; a repeated value was confirmed to reuse the cache and a new one to re-fetch the
-package index. Redis stays on 7.4: 8.x changes the licence and the on-disk format, a
-decision for the operator rather than a rebuild.
+package index. Redis: **decided 2026-12-15, stay on 7.4.** 8.x changes the licence and the
+on-disk format, so moving to it is a deliberate upgrade, not a rebuild; 7.4 patch releases
+still arrive through `update.sh`'s `--pull`.
 
 LiveKit 1.14.0 was rechecked against these configurations with two nodes in separate Docker
 networks sharing only Redis: all six test rooms carried media while signalling through one
@@ -182,8 +183,8 @@ that passed. They found five product bugs, all fixed on the candidate branches:
 
 Still required before stable approval:
 
-- **Decisions for the operator:** Redis 8 changes licence and data format; not a rebuild.
-  (ScyllaDB: decided, stay on AGPL 6.2.3 - see above.)
+- **Datastore decisions:** made 2026-12-15 - ScyllaDB stays on AGPL 6.2.3 and Redis on 7.4
+  (see above). Moving either further is a future decision, not a release gate.
 - **On real devices and operating systems:** installing, updating and uninstalling the
   desktop and mobile apps, their signatures and update feed, and calls in the packaged apps
   (the call gate above is Chromium against the web client).
