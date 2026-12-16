@@ -4,6 +4,10 @@ on:
     branches: [scale-out]
     paths:
       - load/**
+      # It runs the whole stack from these, so a change to them is a change to what it tests.
+      - docker-compose.yml
+      - Caddyfile
+      - images/**
       - .github/workflows/load-soak.yml
   workflow_dispatch:
     inputs:
