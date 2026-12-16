@@ -219,8 +219,8 @@ for image in "${steps[@]}"; do
   bold "ScyllaDB $tag"
   start_db "$image"
   version=$(release)
-  case "$version" in
-    "${tag%.*}".*) ;;
+  case "${version%%-*}" in
+    "$tag") ;;
     *)
       err "expected $tag, the database says $version"
       exit 1
@@ -231,7 +231,11 @@ for image in "${steps[@]}"; do
 
   # 6.0 moves the schema onto Raft by itself; consistent topology has to be turned on by
   # hand, and 6.1 refuses to start without it (ScyllaDB's 6.0 -> 6.1 guide).
-  if [ "${version%.*}" = 6.0 ] && ! topology_done; then
+  # A release string is "6.0.4-0.20240919.7d421abec43d": compare its plain x.y.z part.
+  # Any 6.x step finds it off only if an earlier one missed it; turn it on there too
+  # rather than carry on without it.
+  plain=${version%%-*}
+  if [[ "$plain" == 6.* ]] && ! topology_done; then
     info "turning on consistent topology"
     for _ in $(seq 1 60); do
       if has_feature SUPPORTS_CONSISTENT_TOPOLOGY_CHANGES; then break; fi
@@ -256,6 +260,11 @@ for image in "${steps[@]}"; do
     stop_db
   fi
 done
+
+if ! topology_done; then
+  err "consistent topology is not on after the upgrade - not starting the instance."
+  exit 1
+fi
 
 bold "Starting the instance"
 trap - EXIT

@@ -76,7 +76,8 @@ cat before.txt
 [ "$(wc -l < before.txt)" = 4 ]
 
 say "upgrade-scylla.sh --yes"
-bash scripts/upgrade-scylla.sh --yes
+bash scripts/upgrade-scylla.sh --yes | tee upgrade.txt
+grep -q 'consistent topology is on' upgrade.txt
 [[ "$(release)" == 6.2.3* ]] || { echo "expected 6.2.3, got $(release)" >&2; exit 1; }
 grep -q '^SCYLLA_IMAGE=scylladb/scylla:6.2.3@sha256:' .env
 [[ "$(docker compose exec -T scylla curl -sf http://localhost:10000/storage_service/raft_topology/upgrade)" == *'"done"'* ]]
