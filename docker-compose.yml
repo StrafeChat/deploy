@@ -122,6 +122,12 @@ services:
       # They go to equinox-api, which searches GIPHY/Heypster on the browser's behalf.
 
   scylla:
+    # Only on the internal "database" network: no route out. Every Scylla image reports its
+    # version and a generated id to ScyllaDB at start and daily, and its
+    # --disable-version-check flag does not stop it (docs/SCYLLA_UPGRADE.md) - an instance
+    # makes no call home, so the database simply cannot reach the internet.
+    networks:
+      - database
     image: scylladb/scylla:5.4@sha256:93b06e308da821c929162b747b8293f12c46028be60ceb46daf3d1bc2fc7173a
     restart: unless-stopped
     command: --smp ${SCYLLA_SMP:-1} --memory ${SCYLLA_MEMORY:-1G} --overprovisioned 1
@@ -162,6 +168,9 @@ services:
       # start without this too, even though it never touches 2FA data itself.
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?not set - run ./setup.sh, or cp .env.example .env and fill it in}
     restart: "no"
+    networks:
+      - default
+      - database
 
   redis:
     build:
@@ -322,6 +331,7 @@ services:
     # The API is the one service that can reach the mail relay (the `mail` network is
     # shared with nothing else), which is what lets the relay accept mail without a login.
     networks:
+      - database
       - default
       - mail
 
@@ -349,6 +359,9 @@ services:
       HEYPSTER_API_KEY: ""
     volumes:
       - federation-data:/data
+    networks:
+      - default
+      - database
 
   nebula:
     build:
@@ -527,6 +540,9 @@ services:
 
 networks:
   default:
+  # The database's: no external access (see scylla). The services that read it join it too.
+  database:
+    internal: true
   # Private link between the API and the mail relay; nothing else is attached.
   mail:
 

@@ -68,9 +68,11 @@ writes `/etc/scylla.d/housekeeping.cfg`, and the service script never passes tha
 (`-c`), so the call still happens. The rehearsal's scan job records this for each image in
 `scylla-image-housekeeping.txt`.
 
-The current 5.4 deployment already does this. Disabling it means changing the deployment,
-for example by mounting a no-op `/scylla-housekeeping-service.sh` or blocking the
-container's egress. That is a separate decision and is not made here.
+The compose deployment stops it by blocking the container's egress: Scylla sits only on
+the `database` network, which Docker creates `internal` (no route out, not even DNS), and the
+only services attached to it are the migrations, the API and the gateway. That holds for
+every image on the path, whatever its housekeeping does. An operator running Scylla
+elsewhere should block its outbound traffic the same way.
 
 ## The path
 
@@ -253,7 +255,7 @@ The rehearsal covers a single node with synthetic data. It does not cover:
   suite was run, against 6.2, 2025.1 and 2026.1);
 - 2026.1.18 itself;
 - any licence interpretation;
-- a deployment with the version check disabled.
+- the upgrade path on the `database` network (the rehearsal starts its own containers).
 
 The restore of non-database state (uploads, signing key, `.env`) is a separate rehearsal,
 [`scripts/rehearse-instance-restore.sh`](../scripts/rehearse-instance-restore.sh), run
