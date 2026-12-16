@@ -257,6 +257,13 @@ if ! docker compose build --pull; then
 fi
 
 bold "Restarting"
+# Build while the old app serves; show maintenance only during the restart window.
+# Preserve an operator's pre-existing maintenance switch.
+maintenance_owned=0
+if [ ! -f maintenance/enabled ]; then
+  ./maintenance.sh on
+  maintenance_owned=1
+fi
 # --wait holds until every healthcheck passes and the migration container has exited
 # cleanly, so this command finishing means the instance is actually serving.
 if docker compose up -d --build --wait --wait-timeout 600; then
@@ -270,6 +277,7 @@ if docker compose up -d --build --wait --wait-timeout 600; then
     info "the Caddyfile changed - restarting caddy"
     docker compose up -d --force-recreate --no-deps caddy || warn "could not restart caddy - run: docker compose up -d --force-recreate caddy"
   fi
+  if [ "$maintenance_owned" = 1 ]; then ./maintenance.sh off; fi
   bold "Done"
   docker compose ps
   printf '\n'

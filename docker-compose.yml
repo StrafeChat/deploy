@@ -97,6 +97,7 @@ services:
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./maintenance:/srv/maintenance:ro
       # Cloudflare Origin cert, if you use one (certs/ is git-ignored). Harmless when absent.
       - ./certs:/certs:ro
       - caddy-data:/data

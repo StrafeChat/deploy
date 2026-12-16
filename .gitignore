@@ -11,3 +11,6 @@ backups/
 
 # The push gateway's credentials (Firebase service account, APNs key), mounted read-only.
 secrets/
+
+# Operator-controlled maintenance switch.
+maintenance/enabled

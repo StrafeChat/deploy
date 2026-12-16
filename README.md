@@ -722,3 +722,26 @@ from those addresses have their `X-Forwarded-For` header believed; without it th
 every request as coming from the proxy, so the per-IP login rate limit (10/minute) would
 apply to all of your users together. The compose file sets `private`, which covers the
 Caddy container.
+
+## Maintenance screen
+
+Caddy serves `maintenance/index.html` independently of the web container. Browser page
+requests receive a static 503 screen when the web service cannot be reached or returns
+500/502/503/504. It retries the original URL every 30 seconds. The response uses
+`Cache-Control: no-store` and `Retry-After: 30`; API, gateway, CDN and asset requests do
+not receive maintenance HTML. This requires Caddy itself to remain running.
+
+`./update.sh` keeps the old app available during the build and enables the screen just
+before restarting services. It clears its switch after a successful update. If the restart
+fails or is interrupted, maintenance stays enabled while you investigate; clear it after
+recovery with `./maintenance.sh off`. A switch enabled manually before the update stays on.
+
+For a manual deployment, run `./maintenance.sh on` before restarting the app, then
+`./maintenance.sh off` after verifying health. `./maintenance.sh status` reports the switch.
+The flag is local and ignored by Git. On an existing installation, recreate Caddy once
+(`docker compose up -d --no-deps --force-recreate caddy`) to add the maintenance directory
+mount; subsequent switch changes need no proxy reload. Updating only the HTML file also
+needs no rebuild. The page does not depend on JavaScript, external fonts or the API.
+
+Routing verification (Docker on Linux):
+`python3 scripts/check-maintenance.py` (optionally set `CADDY_IMAGE` to your local image).

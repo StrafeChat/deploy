@@ -101,8 +101,51 @@
 		reverse_proxy cap:3000
 	}
 
+	# Only browser document requests receive maintenance HTML, never API or asset calls.
+	@document {
+		method GET HEAD
+		header Accept *text/html*
+	}
 	# Everything else is the web client.
 	handle {
-		reverse_proxy web:80
+		@maintenance {
+			method GET HEAD
+			header Accept *text/html*
+			file {
+				root /srv/maintenance
+				try_files enabled
+			}
+		}
+		error @maintenance "Maintenance" 503
+		reverse_proxy web:80 {
+			@unavailable status 500 502 503 504
+			handle_response @unavailable {
+				error @document "Web unavailable" 503
+				copy_response
+			}
+		}
+	}
+
+	handle_errors 502 503 504 {
+		@documentError {
+			method GET HEAD
+			header Accept *text/html*
+			not path /api /api/* /gateway/* /cdn/* /livekit/* /push/* /cap/* /.well-known/* /assets/*
+		}
+		handle @documentError {
+			header {
+				Cache-Control "no-store"
+				Retry-After "30"
+				Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			root * /srv/maintenance
+			rewrite * /index.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			respond "Service temporarily unavailable" {err.status_code}
+		}
 	}
 }
