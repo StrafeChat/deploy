@@ -128,9 +128,9 @@ if [ -n "$RESTORE" ]; then
   info "volume:  $volume (everything in it is replaced)"
   confirm "Stop the instance and replace the database with this backup?"
   docker compose stop
-  backup_dir=$(cd "$(dirname "$RESTORE")" && pwd)
-  docker run --rm --entrypoint sh -v "$volume:/restore" -v "$backup_dir:/backup:ro" "$image" \
-    -c 'find /restore -mindepth 1 -delete && tar -C /restore -xpf "/backup/$1"' sh "$(basename "$RESTORE")"
+  tar -tf "$RESTORE" >/dev/null || { err "$RESTORE is not a readable tar archive"; exit 1; }
+  docker run --rm -i --entrypoint sh -v "$volume:/restore" "$image" \
+    -c 'find /restore -mindepth 1 -delete && tar -C /restore -xpf -' < "$RESTORE"
   set_env SCYLLA_IMAGE "$image"
   docker compose up -d --wait --wait-timeout 900
   ok "restored; ScyllaDB is back on $image"
@@ -182,7 +182,7 @@ running_services=$(docker compose ps --services --status running | grep -vx scyl
 confirm "The instance goes offline while this runs. Back up the database and upgrade it?"
 
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-backup="backups/scylla-data-$version-$stamp.tar"
+backup="backups/scylla-data-${version%%-*}-$stamp.tar"
 failed() {
   status=$?
   [ "$status" = 0 ] && return
@@ -205,10 +205,12 @@ bold "Backing up the database ($backup)"
 # Cold: drained and stopped, so the copy is consistent. ScyllaDB cannot downgrade, so this
 # copy, restored on the release it came from, is the only way back.
 stop_db
-docker run --rm --entrypoint tar -v "$volume:/source:ro" -v "$PWD/backups:/backup" "$current_image" \
-  -C /source -cpf "/backup/$(basename "$backup")" .
+# Streamed out rather than written through a bind mount, so the file belongs to whoever
+# runs this script (not root) and is private from the moment it exists.
+umask 077
+docker run --rm --entrypoint tar -v "$volume:/source:ro" "$current_image" -C /source -cpf - . > "$backup"
 printf '%s\n' "$current_image" > "$backup.image"
-chmod 600 "$backup" "$backup.image"
+tar -tf "$backup" >/dev/null
 ok "backup written ($(du -h "$backup" | cut -f1))"
 
 for image in "${steps[@]}"; do
