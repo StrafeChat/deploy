@@ -42,9 +42,17 @@ for compose in ["docker-compose.yml", "livekit-node/docker-compose.yml"]:
         key = name if compose == "docker-compose.yml" else f"{compose}:{name}"
         if "image" in svc and key in b["images"]:
             ref = svc["image"]
-            want = b["images"][key]["digest"]
-            if not ref.endswith("@" + want):
-                bad.append(f"{key}: compose pulls {ref}, the bundle pins {want}")
+            entry = b["images"][key]
+            allowed = [entry["digest"]]
+            # ${SCYLLA_IMAGE:-...}: what this instance's .env chooses, else compose's fallback.
+            # Either the release's image or the fallback (an instance not yet upgraded) is fine.
+            m = re.match(r"^\$\{([A-Z_][A-Z0-9_]*):-([^}]+)\}$", ref)
+            if m:
+                ref = env.get(m.group(1)) or m.group(2)
+                if "fallback" in entry:
+                    allowed.append(entry["fallback"]["digest"])
+            if not any(ref.endswith("@" + d) for d in allowed):
+                bad.append(f"{key}: compose pulls {ref}, the bundle pins {' or '.join(allowed)}")
 if bad:
     print("\n".join("MISMATCH: " + x for x in bad))
     sys.exit(1)

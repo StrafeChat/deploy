@@ -117,6 +117,27 @@ def dockerfile_bases(path):
     return bases
 
 
+IMAGE_VARIABLE = re.compile(r"^\$\{(?P<var>[A-Z_][A-Z0-9_]*):-(?P<default>[^}]+)\}$")
+
+
+def env_example():
+    """KEY=value pairs from .env.example: what setup.sh gives a new instance."""
+    values = {}
+    for line in (ROOT / ".env.example").read_text().splitlines():
+        if re.match(r"^[A-Z_][A-Z0-9_]*=", line):
+            k, v = line.split("=", 1)
+            values[k] = v
+    return values
+
+
+def check_pin(problems, key, ref, digest, strict):
+    pinned = ref.split("@", 1)[1] if "@" in ref else None
+    if pinned and pinned != digest:
+        problems.append(f"{key}: pinned {pinned} but the registry serves {digest} for it")
+    if strict and not pinned:
+        problems.append(f"{key}: {ref} is not pinned by digest")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--strict", action="store_true")
@@ -177,13 +198,19 @@ def main():
             ref = svc.get("image")
             if not ref:
                 continue
+            # An image chosen in .env (scylla's SCYLLA_IMAGE): record what a new instance runs,
+            # .env.example's value, and the compose fallback an instance without the setting
+            # keeps. Both must be pinned and both must match the registry.
+            entry = {}
+            m = IMAGE_VARIABLE.match(ref)
+            if m:
+                var, fallback = m.group("var"), m.group("default")
+                ref = env_example().get(var) or fallback
+                entry = {"override_variable": var, "fallback": {"ref": fallback, "digest": image_digest(fallback)}}
+                check_pin(problems, f"{key} (fallback)", fallback, entry["fallback"]["digest"], args.strict)
             digest = image_digest(ref)
-            pinned = ref.split("@", 1)[1] if "@" in ref else None
-            if pinned and pinned != digest:
-                problems.append(f"{key}: pinned {pinned} but the registry serves {digest} for it")
-            if args.strict and not pinned:
-                problems.append(f"{key}: {ref} is not pinned by digest")
-            bundle["images"][key] = {"ref": ref, "digest": digest}
+            check_pin(problems, key, ref, digest, args.strict)
+            bundle["images"][key] = {"ref": ref, "digest": digest, **entry}
 
     if problems:
         for p in problems:
