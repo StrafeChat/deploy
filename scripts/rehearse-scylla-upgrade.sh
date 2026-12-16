@@ -46,6 +46,9 @@ new_volume() {
   printf '%s' "$volume"
 }
 
+# grep -q under pipefail can turn a producer's SIGPIPE into a false failure.
+pipe_has() { ( set +o pipefail; "$@" | grep -q -- "$PAT" ); }
+
 # Starts $2 on volume $3 as container $1 and waits for CQL. A first start after an
 # upgrade rewrites system tables, so it gets a longer budget than a cold start.
 start_db() {
@@ -56,7 +59,7 @@ start_db() {
   created_containers+=("$container_id")
   current=$1
   for _ in $(seq 1 150); do
-    if docker exec "$1" curl -sf http://localhost:10000/storage_service/native_transport 2>/dev/null | grep -q true; then
+    if ( set +o pipefail; docker exec "$1" curl -sf http://localhost:10000/storage_service/native_transport 2>/dev/null | grep -q true ); then
       return
     fi
     if [ "$(docker inspect -f '{{.State.Running}}' "$1")" != true ]; then
@@ -85,7 +88,7 @@ cql_rows() { cql "$1" "$2" | sed -n 's/^ *\({.*}\) *$/\1/p' | sort; }
 rest() { docker exec "$1" curl -sf "${@:3}" "http://localhost:10000$2"; }
 migrate() {
   local port
-  port=$(docker port "$1" 9042/tcp | head -n1)
+  port=$(docker port "$1" 9042/tcp | awk 'NR==1{print; exit}')
   port=${port##*:}
   ENV_FILE=/dev/null FEDERATION=false TOTP_ENCRYPTION_KEY=$(printf '%064d' 0) \
     "$work/migrate" -hosts 127.0.0.1 -port "$port" -keyspace "$keyspace" \
@@ -105,9 +108,9 @@ schema_agreement() {
   versions=$(docker exec "$1" nodetool describecluster | grep -cE '^[[:space:]]+[0-9a-f-]{36}: \[' || true)
   [ "$versions" = 1 ] || { docker exec "$1" nodetool describecluster; echo "schema disagreement" >&2; return 1; }
 }
-node_up() { docker exec "$1" nodetool status | grep -qE '^UN '; }
+node_up() { ( set +o pipefail; docker exec "$1" nodetool status | grep -qE '^UN ' ); }
 release_version() { rest "$1" /storage_service/scylla_release_version | tr -d '"'; }
-topology_state() { cql_rows "$1" "SELECT JSON upgrade_state FROM system.topology;" 2>/dev/null | head -n1; }
+topology_state() { cql_rows "$1" "SELECT JSON upgrade_state FROM system.topology;" 2>/dev/null | awk 'NR==1{print; exit}'; }
 lwt_and_counter() {
   # A conditional update that must apply exactly once per step (Equinox uses LWT for
   # usernames, invites and claims) and a counter that must keep its total (mentions,
@@ -138,7 +141,7 @@ INSERT INTO $keyspace.key_backup_versions (user_id,version,salt) VALUES (1,2,'st
 UPDATE $keyspace.thread_counters SET message_count = message_count + 1 WHERE room_id = 9;" >/dev/null
 read_fixture "$name-0" > "$work/before.txt"
 test -s "$work/before.txt"
-grep -q 'opaque-device-fixture' "$work/before.txt"
+grep 'opaque-device-fixture' "$work/before.txt" >/dev/null
 migrate "$name-0"
 read_fixture "$name-0" > "$work/step-0-rerun.txt"
 cmp "$work/before.txt" "$work/step-0-rerun.txt"
@@ -191,18 +194,18 @@ for i in $(seq 1 $((${#path[@]} - 1))); do
   # refuses to run without it (upgrade-guide-from-6.0-to-6.1, "Before You Upgrade").
   case "$version" in
     6.0.*)
-      cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'group0_upgrade_state';" | tee "$evidence/step-$i-group0.txt" | grep -q use_post_raft_procedures
+      ( set +o pipefail; cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'group0_upgrade_state';" | tee "$evidence/step-$i-group0.txt" | grep -q use_post_raft_procedures )
       for _ in $(seq 1 60); do
-        if cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'enabled_features';" | grep -q SUPPORTS_CONSISTENT_TOPOLOGY_CHANGES; then break; fi
+        if ( set +o pipefail; cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'enabled_features';" | grep -q SUPPORTS_CONSISTENT_TOPOLOGY_CHANGES ); then break; fi
         sleep 5
       done
-      cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'enabled_features';" | grep -q SUPPORTS_CONSISTENT_TOPOLOGY_CHANGES
+      ( set +o pipefail; cql "$container" "SELECT value FROM system.scylla_local WHERE key = 'enabled_features';" | grep -q SUPPORTS_CONSISTENT_TOPOLOGY_CHANGES )
       rest "$container" /storage_service/raft_topology/upgrade -X POST >/dev/null
       for _ in $(seq 1 90); do
-        if rest "$container" /storage_service/raft_topology/upgrade | grep -q '"done"'; then break; fi
+        if ( set +o pipefail; rest "$container" /storage_service/raft_topology/upgrade | grep -q '"done"' ); then break; fi
         sleep 2
       done
-      rest "$container" /storage_service/raft_topology/upgrade | grep -q '"done"'
+      ( set +o pipefail; rest "$container" /storage_service/raft_topology/upgrade | grep -q '"done"' )
       # "Wait at least one minute before issuing any topology changes."
       sleep 60
       ;;
@@ -210,7 +213,7 @@ for i in $(seq 1 $((${#path[@]} - 1))); do
   topology=$(topology_state "$container" || true)
   case "$version" in
     5.*) ;;
-    *) echo "$topology" | grep -q '"done"' || { echo "consistent topology not enabled on $version: $topology" >&2; exit 1; } ;;
+    *) printf '%s' "$topology" | grep '"done"' >/dev/null || { echo "consistent topology not enabled on $version: $topology" >&2; exit 1; } ;;
   esac
 
   read_fixture "$container" > "$work/step-$i.txt"
@@ -239,7 +242,7 @@ cql "$name-fresh" "INSERT INTO $keyspace.key_backup_versions (user_id,version,sa
 UPDATE $keyspace.thread_counters SET message_count = message_count + 1 WHERE room_id = 9;" >/dev/null
 lwt_and_counter "$name-fresh" 1
 migrate "$name-fresh"
-cql "$name-fresh" "DESCRIBE KEYSPACE $keyspace;" | head -n 3 > "$evidence/fresh-keyspace.txt"
+cql "$name-fresh" "DESCRIBE KEYSPACE $keyspace;" | sed -n '1,3p' > "$evidence/fresh-keyspace.txt"
 cql "$name-fresh" "SELECT * FROM system_schema.scylla_keyspaces;" >> "$evidence/fresh-keyspace.txt" 2>&1 || true
 stop_db "$name-fresh"
 

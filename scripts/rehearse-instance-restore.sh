@@ -63,15 +63,15 @@ dcb() { dc "$restored" "$candidate_deploy" "$work/restored.env" "$@"; }
 cleanup() {
   status=$?
   for p in "$original" "$restored"; do
-    if [ "$status" != 0 ] && docker compose -p "$p" ps -a -q 2>/dev/null | grep -q .; then
+    if [ "$status" != 0 ] && [ -n "$(docker compose -p "$p" ps -a -q 2>/dev/null)" ]; then
       docker compose -p "$p" logs --no-color --tail 80 2>/dev/null || true
     fi
   done
   # Projects with unique random names: their containers, networks and volumes are this run's.
-  if docker compose ls -a -q 2>/dev/null | grep -qx "$original"; then
+  if docker compose ls -a -q 2>/dev/null | grep -Fxq "$original"; then
     dca down -v --remove-orphans >/dev/null 2>&1 || true
   fi
-  if docker compose ls -a -q 2>/dev/null | grep -qx "$restored"; then
+  if docker compose ls -a -q 2>/dev/null | grep -Fxq "$restored"; then
     dcb down -v --remove-orphans >/dev/null 2>&1 || true
   fi
   for v in "${volumes[@]}"; do
@@ -94,7 +94,7 @@ set_env() {
   sed -i "/^${key}=/d" "$file"
   printf '%s=%s\n' "$key" "$value" >> "$file"
 }
-port_of() { local p; p=$("$1" port "$2" "$3" | head -n1); printf '%s' "${p##*:}"; }
+port_of() { local p; p=$("$1" port "$2" "$3" | awk 'NR==1{print; exit}'); printf '%s' "${p##*:}"; }
 wait_http() {
   for _ in $(seq 1 120); do
     if curl -sf "$1" >/dev/null 2>&1; then return; fi

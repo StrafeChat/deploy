@@ -97,10 +97,19 @@ func (g *gateway) run(ctx context.Context, u *user) {
 			}
 			continue
 		}
-		// First frame must be READY (op 4).
+		// First frame must be READY (op 4). The payload is a map so "d" may come before "op".
 		c.SetReadDeadline(time.Now().Add(20 * time.Second))
 		_, msg, err := c.ReadMessage()
-		if err != nil || !bytes.Contains(msg[:min(len(msg), 40)], []byte(`"op":4`)) {
+		op := -1
+		if err == nil {
+			var frame struct {
+				Op int `json:"op"`
+			}
+			if json.Unmarshal(msg, &frame) == nil {
+				op = frame.Op
+			}
+		}
+		if err != nil || op != 4 {
 			observeHTTP("ws_handshake", 0, time.Since(t0))
 			gw.handshakeFail.inc()
 			c.Close()
