@@ -536,9 +536,10 @@ matters most for identity - if it changes, other instances will re-fetch your pu
 but nothing else breaks. Keep `.env` somewhere safe too: it holds the upload and captcha
 secrets.
 
-The bundled ScyllaDB is still 5.4, which is past its support window. Moving to a supported
-release takes several steps, one at a time, and the newer releases use a different licence;
-see [Upgrading ScyllaDB](docs/SCYLLA_UPGRADE.md) before you change its image.
+New instances run ScyllaDB 6.2.3, its last open-source release (`SCYLLA_IMAGE` in `.env`).
+An instance set up earlier stays on 5.4 until you run `./scripts/upgrade-scylla.sh`, which
+backs the database up and steps it to 6.2 one release at a time; never point a populated
+database at an image more than one release ahead. See [Upgrading ScyllaDB](docs/SCYLLA_UPGRADE.md).
 
 ## Release readiness and versioning
 

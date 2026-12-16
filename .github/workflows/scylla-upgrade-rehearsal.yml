@@ -8,6 +8,8 @@ on:
     branches: [scale-out]
     paths:
       - scripts/rehearse-scylla-upgrade.sh
+      - scripts/upgrade-scylla.sh
+      - scripts/rehearse-upgrade-script.sh
       - .github/workflows/scylla-upgrade-rehearsal.yml
   workflow_dispatch:
     inputs:
@@ -52,6 +54,25 @@ jobs:
           path: |
             scylla-upgrade.log
             scylla-upgrade-evidence/
+          retention-days: 14
+
+  # The operator's own tool: scripts/upgrade-scylla.sh on a compose project made from this
+  # repository's scylla service, 5.4 -> 6.2.3 and back again with --restore.
+  operator-script:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upgrade a populated 5.4 database with upgrade-scylla.sh, then restore it
+        shell: bash
+        run: |
+          set -o pipefail
+          bash scripts/rehearse-upgrade-script.sh 2>&1 | tee upgrade-script.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-script-log
+          path: upgrade-script.log
           retention-days: 14
 
   # The application's own Scylla-backed tests (repositories, LWT claims, counters, chunked

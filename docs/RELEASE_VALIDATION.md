@@ -148,12 +148,12 @@ left). These use LiveKit's load tester, not Strafe's encrypted clients.
 
 ## Security and remaining gates
 
-Scylla's deployment image remains **5.4**, with 15 high OS-package findings in the scanned
-digest. It must not receive a stable-release exemption just because the application scans
-pass. Select a supported Scylla version and rehearse its documented upgrade sequence;
-do not replace a populated 5.4 volume's image with a distant release in one step. Consult
-[Scylla version support](https://docs.scylladb.com/main/versioning/version-support.html)
-and [upgrade policy](https://docs.scylladb.com/main/versioning/upgrade-policy.html).
+Scylla: **decided 2026-12-15, stay on 6.2.3** (the last AGPL release, 20 high OS-package
+findings, no further releases). New instances start on it through `SCYLLA_IMAGE`; an
+existing 5.4 instance stays on 5.4 through `update.sh` until its operator runs
+`scripts/upgrade-scylla.sh`, which backs up and steps 5.4 → 6.0 → 6.1 → 6.2 and is
+rehearsed end to end in CI (SCYLLA_UPGRADE.md). Going past 6.2 means accepting ScyllaDB's
+source-available licence and stays a separate decision.
 
 Remaining moderate npm findings primarily involve glob/minimatch tooling, with css-what
 also under react-native-svg. The application imports that package only for locally
@@ -182,9 +182,8 @@ that passed. They found five product bugs, all fixed on the candidate branches:
 
 Still required before stable approval:
 
-- **Decisions for the operator:** ScyllaDB beyond 6.2 is source-available, not open source
-  (SCYLLA_UPGRADE.md: stay on AGPL 6.2, accept the licence, or evaluate another database);
-  Redis 8 changes licence and data format. Neither is a rebuild.
+- **Decisions for the operator:** Redis 8 changes licence and data format; not a rebuild.
+  (ScyllaDB: decided, stay on AGPL 6.2.3 - see above.)
 - **On real devices and operating systems:** installing, updating and uninstalling the
   desktop and mobile apps, their signatures and update feed, and calls in the packaged apps
   (the call gate above is Chromium against the web client).

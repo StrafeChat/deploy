@@ -128,7 +128,11 @@ services:
     # makes no call home, so the database simply cannot reach the internet.
     networks:
       - database
-    image: scylladb/scylla:5.4@sha256:93b06e308da821c929162b747b8293f12c46028be60ceb46daf3d1bc2fc7173a
+    # SCYLLA_IMAGE comes from .env: new instances start on 6.2.3, the last open-source
+    # (AGPL) release. The fallback is the 5.4 every instance ran before the setting existed,
+    # because a populated 5.4 volume must not meet 6.2 without the steps in between -
+    # scripts/upgrade-scylla.sh walks them (docs/SCYLLA_UPGRADE.md).
+    image: ${SCYLLA_IMAGE:-scylladb/scylla:5.4@sha256:93b06e308da821c929162b747b8293f12c46028be60ceb46daf3d1bc2fc7173a}
     restart: unless-stopped
     command: --smp ${SCYLLA_SMP:-1} --memory ${SCYLLA_MEMORY:-1G} --overprovisioned 1
     volumes:

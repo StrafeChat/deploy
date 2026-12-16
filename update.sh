@@ -146,6 +146,27 @@ append_key() {
   ' .env.example >> .env
 }
 
+# The image every instance ran before SCYLLA_IMAGE existed.
+SCYLLA_LEGACY_IMAGE='scylladb/scylla:5.4@sha256:93b06e308da821c929162b747b8293f12c46028be60ceb46daf3d1bc2fc7173a'
+
+# Write KEY=value into .env (awk, not sed: values can hold / & or |).
+set_env() {
+  SETUP_K="$1" SETUP_V="$2" awk '
+    BEGIN { k = ENVIRON["SETUP_K"]; v = ENVIRON["SETUP_V"] }
+    $0 ~ "^" k "=" { print k "=" v; found = 1; next }
+    { print }
+    END { if (!found) print k "=" v }
+  ' .env > .env.tmp && cat .env.tmp > .env && rm -f .env.tmp
+}
+
+# Whether this compose project already has a scylla-data volume (a database with data in
+# it, even if its container has been removed).
+scylla_volume_exists() {
+  _project=$(docker compose config --format json 2>/dev/null | sed -n 's/^ *"name": *"\([^"]*\)".*/\1/p' | head -1)
+  [ -n "$_project" ] || return 1
+  [ -n "$(docker volume ls -q --filter "label=com.docker.compose.project=$_project" --filter label=com.docker.compose.volume=scylla-data 2>/dev/null)" ]
+}
+
 bold "Configuration"
 if [ -n "$new_keys" ]; then
   warn "settings added since this instance was set up:"
@@ -182,6 +203,20 @@ if [ -n "$new_keys" ]; then
   cp .env "$backup"
   chmod 600 "$backup"
   for k in $new_keys; do append_key "$k"; done
+  # SCYLLA_IMAGE's default is for a new, empty database. An instance that predates the
+  # setting has a populated 5.4 volume, which ScyllaDB cannot open on 6.2 without the
+  # releases in between; keep it on the image it is running and say how to move on.
+  case " $(echo $new_keys) " in
+    *" SCYLLA_IMAGE "*)
+      if [ -n "$(docker compose ps -a -q scylla 2>/dev/null)" ] || scylla_volume_exists; then
+        running=$(docker inspect -f '{{.Config.Image}}' "$(docker compose ps -a -q scylla 2>/dev/null | head -1)" 2>/dev/null || true)
+        [ -n "$running" ] || running="$SCYLLA_LEGACY_IMAGE"
+        set_env SCYLLA_IMAGE "$running"
+        warn "ScyllaDB stays on $running. To move this database to 6.2 (the last"
+        warn "open-source release), run ./scripts/upgrade-scylla.sh - see docs/SCYLLA_UPGRADE.md."
+      fi
+      ;;
+  esac
   ok "added $(echo "$new_keys" | wc -w | tr -d ' ') setting(s) to .env at their defaults (previous copy: $backup)"
 fi
 

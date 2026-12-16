@@ -1,15 +1,34 @@
-# Upgrading ScyllaDB from 5.4
+# Upgrading ScyllaDB
 
-`docker-compose.yml` still runs `scylladb/scylla:5.4`. That release is past ScyllaDB's
-support window, and its image reports 15 HIGH OS-package findings. This page covers the
-supported upgrade path, the licence that comes with it, the exact procedure, and the CI
-rehearsal that proves the path on a populated volume.
+**This deployment stays on ScyllaDB 6.2.3,** the last open-source (AGPL) release, for now.
+New instances start on it: `SCYLLA_IMAGE` in `.env` names the image. An instance set up
+before that setting existed runs 5.4, which is past ScyllaDB's support window and reports
+15 HIGH OS-package findings. `./update.sh` keeps such an instance on 5.4, because a
+populated 5.4 volume cannot jump straight to 6.2, and tells you to run the upgrade script.
 
-**The compose default has not been changed.** Choosing to upgrade is the operator's
-decision, because the newer releases use a different licence (see below), and because one
-data directory can only take one step at a time. If a future release of this repository
-moves the default, finish this path first. Pointing a 5.4 volume at a far newer image in
-one jump is not a supported upgrade.
+```bash
+./scripts/upgrade-scylla.sh
+```
+
+It stops the instance, takes a cold backup of the database into `backups/`, steps it
+5.4 → 6.0.4 → 6.1.5 → 6.2.3 (turning on consistent topology at 6.0, which 6.1 requires),
+checks the release and schema agreement at every step, writes the final image to
+`SCYLLA_IMAGE`, and starts everything again. Running it again on 6.2 does nothing. If it
+stops partway, it prints the command that puts the database back exactly as it was:
+
+```bash
+./scripts/upgrade-scylla.sh --restore backups/scylla-data-5.4.<time>.tar
+```
+
+Keep the backup until you are happy with the upgraded instance; it restores only on the
+release it was taken from. CI runs this script end to end on every change to it
+([Rehearsal evidence](#rehearsal-evidence)).
+
+6.2 gets no further releases. Going past it means ScyllaDB's source-available licence
+(below), which this deployment does not choose for you: the path to 2026.1 LTS is
+documented and rehearsed here, but the script stops at 6.2 and the default will not move
+beyond it without a decision to accept that licence. Never point a populated volume at an
+image more than one step along the path.
 
 ## Supported versions (checked 2026-12-15)
 
@@ -20,8 +39,8 @@ lists these releases as supported: **2026.4** and **2026.3** (feature releases),
 release, and the [source-available FAQ](https://www.scylladb.com/source-available-faq) says
 only that its bugs will be fixed "within the 6.2.x lifetime"; it plans no further releases.
 
-**Recommended target: 2026.1 LTS, at its newest patch.** 2025.1 is a required stop on the
-way, but its support ends roughly three months from now.
+**Past 6.2, the target would be 2026.1 LTS, at its newest patch.** 2025.1 is a required
+stop on the way, but its support ends roughly three months from now.
 
 ## Licences
 
@@ -101,7 +120,10 @@ documents no Docker-specific step for this. The ownership change in step 5 was f
 the rehearsal: without it, 2026.1 exits with `mkdir: cannot create directory
 '/var/lib/scylla/.cassandra': Permission denied`.
 
-## Operator procedure (one host, compose)
+## Doing it by hand (one host, compose)
+
+`scripts/upgrade-scylla.sh` does steps 0 to 3 below. By hand is for going past 6.2, or for
+seeing each step for yourself.
 
 The whole path takes minutes of database work. Keep the application stopped from the
 backup until the last step is verified. ScyllaDB's guides forbid schema changes during an
@@ -123,14 +145,12 @@ docker run --rm -v <project>_scylla-data:/source:ro -v "$PWD/backups:/backup" al
   tar -C /source -cpf /backup/scylla-data-5.4.tar .
 ```
 
-**For each step,** do the following. Set the image in a `docker-compose.override.yml`
-beside the compose file. Compose reads it automatically, and `update.sh` leaves an
-untracked file alone.
+**For each step,** set the image in `.env` (the newest patch of each release, pinned by
+digest as `scripts/upgrade-scylla.sh` does), then follow the commands below. An older
+`docker-compose.override.yml` that sets the scylla image wins over `.env`; remove it.
 
-```yaml
-services:
-  scylla:
-    image: scylladb/scylla:6.0.4   # then 6.1.5, 6.2.3, 2025.1.x, 2026.1.x
+```bash
+SCYLLA_IMAGE=scylladb/scylla:6.0.4   # then 6.1.5, 6.2.3, 2025.1.x, 2026.1.x
 ```
 
 ```bash
@@ -176,8 +196,7 @@ docker run --rm -v <project>_scylla-data:/v alpine:3.24 chown -R "$owner" /v
 ```
 
 **Finally,** run the migration runner. On an already-migrated keyspace it must do
-nothing. Then start everything and keep the override file, or remove it once the compose
-default matches.
+nothing. Then start everything.
 
 ```bash
 docker compose run --rm equinox-migrations      # "up to date: N migrations already applied"
@@ -185,8 +204,9 @@ docker compose up -d
 ```
 
 **If a step fails:** stop the database, restore `backups/scylla-data-5.4.tar` into the
-volume (emptied first), set the override back to `scylladb/scylla:5.4`, and start it. The
-rehearsal tests exactly this restore.
+volume (emptied first), set `SCYLLA_IMAGE` back to the image it was taken on, and start it.
+The rehearsal tests exactly this restore; `upgrade-scylla.sh --restore` does it for a backup
+the script took.
 
 ## Rehearsal evidence
 
@@ -245,6 +265,14 @@ The OS-package counts swing widely between patches of the same release, so scan 
 patch you deploy. When this page was written, 2026.1.18 had been published for less than a
 day. It was scanned but not rehearsed. Patch-to-patch within 2026.1 is a supported upgrade.
 
+A second job, `operator-script`, runs
+[`scripts/rehearse-upgrade-script.sh`](../scripts/rehearse-upgrade-script.sh): a compose
+project made from this repository's own scylla service (on its internal `database`
+network), with no `SCYLLA_IMAGE` in `.env` so it starts on the 5.4 fallback, is populated,
+then upgraded by `upgrade-scylla.sh --yes`. It checks 6.2.3 is running with consistent
+topology on, `.env` names it, the rows, counter and LWT claim are intact and still behave,
+a second run does nothing, and `--restore` puts the backup back on 5.4 with identical rows.
+
 ## What the rehearsal does not prove
 
 The rehearsal covers a single node with synthetic data. It does not cover:
@@ -255,8 +283,10 @@ The rehearsal covers a single node with synthetic data. It does not cover:
   suite was run, against 6.2, 2025.1 and 2026.1);
 - 2026.1.18 itself;
 - any licence interpretation;
-- the upgrade path on the `database` network (the rehearsal starts its own containers).
+- the steps past 6.2 on the `database` network (only the script's path to 6.2 runs under
+  compose).
 
 The restore of non-database state (uploads, signing key, `.env`) is a separate rehearsal,
-[`scripts/rehearse-instance-restore.sh`](../scripts/rehearse-instance-restore.sh), run
-against Scylla 5.4.
+[`scripts/rehearse-instance-restore.sh`](../scripts/rehearse-instance-restore.sh): its
+restore mode runs a new instance (6.2.3), its upgrade mode an instance from before
+`SCYLLA_IMAGE` (5.4).
