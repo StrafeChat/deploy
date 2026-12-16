@@ -273,6 +273,11 @@ make_env() {
   set_env "$2" NEBULA_UPLOAD_SECRET "$(openssl rand -hex 32)"
   set_env "$2" TOTP_ENCRYPTION_KEY "$(openssl rand -hex 32)"
   set_env "$2" CAPTCHA false
+  # A key pair, as setup.sh writes one: a release before f52e60d (equinox) refuses to start
+  # with LIVEKIT_URL set - which compose always does - and no keys. LiveKit itself is not
+  # started (no voice profile); nothing here makes a call.
+  set_env "$2" LIVEKIT_API_KEY "rehearsal$suffix"
+  set_env "$2" LIVEKIT_API_SECRET "$(openssl rand -hex 32)"
   set_env "$2" EMAIL_VERIFICATION false
   set_env "$2" SMTP_HOST ""
   set_env "$2" SEED_EMOJI false
