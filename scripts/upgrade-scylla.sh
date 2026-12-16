@@ -91,11 +91,14 @@ rest() { docker exec "$(container)" curl -sf "${@:2}" "http://localhost:10000$1"
 topology_done() { [[ "$(rest /storage_service/raft_topology/upgrade || true)" == *'"done"'* ]]; }
 has_feature() { [[ "$(cql "SELECT value FROM system.scylla_local WHERE key = 'enabled_features';" || true)" == *"$1"* ]]; }
 release() { rest /storage_service/scylla_release_version | tr -d '"'; }
+# Through the REST API, not nodetool: from 6.0 nodetool is a native tool that needs its
+# own async I/O capacity, and on a host whose fs.aio-max-nr the running database already
+# uses up it aborts ("Could not setup Async I/O"). The REST API is what nodetool calls.
 schema_agreement() {
   local versions
-  versions=$(docker exec "$(container)" nodetool describecluster | grep -cE '^[[:space:]]+[0-9a-f-]{36}: \[' || true)
-  if [ "$versions" != 1 ]; then
-    docker exec "$(container)" nodetool describecluster >&2
+  versions=$(rest /storage_proxy/schema_versions || true)
+  if [ "$(printf '%s' "$versions" | grep -o '"key"' | wc -l)" != 1 ]; then
+    printf '%s\n' "$versions" >&2
     err "the schema is not in agreement - not touching the database."
     return 1
   fi
@@ -107,7 +110,7 @@ start_db() {
   docker compose up -d --no-deps --wait --wait-timeout 900 scylla
 }
 stop_db() {
-  docker exec "$(container)" nodetool drain
+  rest /storage_service/drain -X POST >/dev/null
   docker compose stop --timeout 120 scylla
 }
 volume_name() {
@@ -152,10 +155,12 @@ fi
 version=$(release)
 info "running $version ($current_image)"
 
+# A database already on 6.0 starts again at the 6.0 step, which turns consistent topology
+# on before 6.1 if an earlier run did not get that far (6.1 must not be the release that
+# does it). A 6.1 database already has it.
 case "$version" in
-  5.4.*) start=0 ;;
-  6.0.*) start=1 ;;
-  6.1.*) start=2 ;;
+  5.4.* | 6.0.*) start=0 ;;
+  6.1.*) start=1 ;;
   6.2.*)
     ok "already on $TARGET_RELEASE - nothing to do"
     exit 0
@@ -166,8 +171,6 @@ case "$version" in
     exit 1
     ;;
 esac
-# 6.1 will not start until consistent topology is on, so a 6.0 that never turned it on
-# has to do that first, exactly like a fresh 6.0 step.
 steps=("${PATH_IMAGES[@]:$start}")
 
 volume=$(volume_name)
