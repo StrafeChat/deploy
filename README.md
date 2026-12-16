@@ -536,6 +536,10 @@ matters most for identity - if it changes, other instances will re-fetch your pu
 but nothing else breaks. Keep `.env` somewhere safe too: it holds the upload and captcha
 secrets.
 
+The bundled ScyllaDB is still 5.4, which is past its support window. Moving to a supported
+release takes several steps, one at a time, and the newer releases use a different licence;
+see [Upgrading ScyllaDB](docs/SCYLLA_UPGRADE.md) before you change its image.
+
 ## Release readiness and versioning
 
 The [release progress](docs/RELEASE_PROGRESS.md) records current fixes and remaining
