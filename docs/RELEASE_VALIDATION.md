@@ -164,16 +164,36 @@ its docs build. See the [selector parser advisory](https://github.com/advisories
 [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249), and
 [glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g).
 
+## Gates closed in the follow-up (2026-12-16)
+
+Each is a hosted workflow on the candidate branches, rerunnable; the run linked is the one
+that passed. They found five product bugs, all fixed on the candidate branches:
+
+| Gate | Evidence | What it found |
+| --- | --- | --- |
+| Two-instance federation privacy (equinox `e2e/federation`) | [run](https://github.com/StrafeChat/equinox/actions/runs/49692077676) | **A mirror forwarded the plaintext body of an end-to-end encrypted Room's message or edit to the origin** (fixed `d0e8e92`, unit test `federated_body_test.go`). Private Rooms, Sections, threads and voice states never reached the other instance; grant/revoke and deletes behaved as documented. |
+| Outbox owner resuming after takeover (equinox `internal/federation`) | [CI](https://github.com/StrafeChat/equinox/actions/runs/49644585805) | A stalled replica could re-take a free lease and send a stale batch after newer relays. Every send and delete now renews the lease with a continuous-ownership check (`Lease.Renew`) and ends before it lapses. Residual: a request already on the wire at the stall can arrive late once; a receiver-side sequence fence is the follow-up. |
+| Encrypted calls, two real browsers (web `e2e/calls`) | [run](https://github.com/StrafeChat/web.strafe.chat/actions/runs/49697729575) | All six pass: a browser that cannot encrypt is refused; two clients decrypt each other; a member without keys receives only frames carrying the E2EE trailer and decodes nothing; a stranger with a token minted from LiveKit's secret is removed by the API; a plaintext publisher is not played; keys rotate on join and leave, and a departed client's keys open nothing sent afterwards. An apparent 0.5 s of audio at the departed-client probe was its own jitter buffer, decrypted before the switch: a drain step recovers exactly those 24,960 samples, and the measurement after it emits 0. |
+| Load and soak with replica failure (deploy `load/`) | [run](https://github.com/StrafeChat/deploy/actions/runs/49694343584) | **READY was not always the gateway's first frame** - a socket's own presence event could overtake it (fixed `6dcc8a8`). Measured on a 4-vCPU runner, 2 API + 2 gateway replicas, 100 accounts: 100% delivery, send p95 26 ms, delivery p95 23 ms, zero false offline; killing an API replica then a gateway replica cost one ~3.3 s stall and 50 reconnects (p95 393 ms). A bounded measurement, not a capacity claim. |
+| Instance restore and upgrade (deploy `scripts/rehearse-instance-restore.sh`) | [run](https://github.com/StrafeChat/deploy/actions/runs/49694343569) | **With no LiveKit keys - the documented way to run without voice - the API refused to start** (fixed `f52e60d`). Restored: federation key, uploads byte-identical, sessions, TOTP with the restored key, key-backup records, ID ordering; the upgrade job does the same from deploy `main` + equinox/nebula `dev` onto the candidate. |
+| ScyllaDB upgrade path (deploy `scripts/rehearse-scylla-upgrade.sh`) | [run](https://github.com/StrafeChat/deploy/actions/runs/49689195224) | 5.4 → 6.0 → 6.1 → 6.2 → 2025.1 → 2026.1 on one populated volume; see [SCYLLA_UPGRADE.md](SCYLLA_UPGRADE.md). **Every Scylla image reports home daily and its flag does not stop it**: Scylla now has no route out (internal `database` network, `1481c4a`), verified by the restore and load runs above on that layout. |
+| Dependencies | [DEPENDENCY_TRIAGE.md](DEPENDENCY_TRIAGE.md) | minimatch fixed in mobile and desktop, glob in mobile; three remaining advisories triaged with reasons. |
+| Branch protection and signed bundle | [RELEASES.md](RELEASES.md) | Default branches require CI; `v*` tags immutable; the release bundle is signed with a GitHub artifact attestation and verified with `scripts/verify-bundle.sh`. |
+
 Still required before stable approval:
 
-- Complete native build results and installed-package/update/signature verification.
-- Packaged encrypted calls, key recovery/rotation and non-decrypting media probes.
-- Two-instance privacy/federation and supported mixed-version client/backend checks.
-- Causal recovery after a suspended federation outbox owner resumes after takeover.
-- A full upgrade/restore including encrypted client recovery and non-database state.
-- Supported database/image selection and remaining dependency-warning triage.
-- Representative whole-stack load/soak and LiveKit node-failure measurements.
-- Required branch checks and a tested, signed artifact bundle pinned by immutable digests.
+- **Decisions for the operator:** ScyllaDB beyond 6.2 is source-available, not open source
+  (SCYLLA_UPGRADE.md: stay on AGPL 6.2, accept the licence, or evaluate another database);
+  Redis 8 changes licence and data format. Neither is a rebuild.
+- **On real devices and operating systems:** installing, updating and uninstalling the
+  desktop and mobile apps, their signatures and update feed, and calls in the packaged apps
+  (the call gate above is Chromium against the web client).
+- **Encrypted client recovery:** a restored device opening its history from the key backup
+  (the server-side records it needs are proven to survive a restore).
+- **Mixed versions:** supported older clients against the candidate backend, and an
+  older peer instance in federation.
+- **Releasing:** tag the tested component commits, point compose's `*_SRC` defaults at those
+  tags, and cut the strict signed bundle (RELEASES.md).
 
 Local image identifiers and Actions artifact digests are evidence, not a promoted platform
 bundle. [Machine-readable evidence](release-evidence/2026-12-15-validation.json) records
