@@ -5,7 +5,9 @@ configuration keep serving other operators' web clients at their domain root.
 
 - `strafe.chat/`: the static export from `StrafeChat/strafe_chat`.
 - `/app`: opens the web client at `/friends`; existing room, invite, auth and docs paths
-  are served by the web container. No client base-path change is required.
+  are served by the web container. `STRAFE_APP_HOME_PATH=/friends` keeps sign-in,
+  registration and SSO from returning to the landing page. Other instances retain `/`.
+  No client base-path change is required.
 - `app.strafe.chat/`: temporary redirect to `strafe.chat/app`, with query strings preserved.
   Other page paths redirect unchanged to the main domain.
 - Both origins retain API, gateway, CDN, LiveKit, push and federation discovery routes.

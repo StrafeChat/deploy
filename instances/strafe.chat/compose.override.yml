@@ -6,6 +6,7 @@ services:
       - ./instances/strafe.chat/site:/srv/landing:ro
   web:
     environment:
+      STRAFE_APP_HOME_PATH: /friends
       STRAFE_API_URL: https://strafe.chat/api
       STRAFE_STARGATE_URL: wss://strafe.chat/gateway/events
       STRAFE_CDN_URL: https://strafe.chat/cdn
