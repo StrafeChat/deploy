@@ -11,26 +11,39 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 const table = "regional_fixture.bounded_probe"
 
 type factory struct {
-	session *gocql.Session
-	mu      sync.Mutex
-	seen    map[string]int
-	streams map[string]string
-	notify  chan string
-	abort   func(error)
+	session        *gocql.Session
+	mu             sync.Mutex
+	seen           map[string]int
+	streams        map[string]string
+	notify         chan string
+	abort          func(error)
+	created        atomic.Uint64
+	emptyCallbacks atomic.Uint64
+	emptySaved     atomic.Uint64
+	emptyCoalesced atomic.Uint64
+	handledSaved   atomic.Uint64
+}
+type checkpointSink interface {
+	MarkProgress(context.Context, cdc.Progress) error
 }
 type consumer struct {
-	f     *factory
-	input cdc.CreateChangeConsumerInput
+	f              *factory
+	checkpoint     checkpointSink
+	now            func() time.Time
+	lastCheckpoint time.Time
+	lastStored     gocql.UUID
 }
 
 func (f *factory) CreateChangeConsumer(_ context.Context, input cdc.CreateChangeConsumerInput) (cdc.ChangeConsumer, error) {
-	return &consumer{f, input}, nil
+	f.created.Add(1)
+	return &consumer{f: f, checkpoint: input.ProgressReporter, now: time.Now}, nil
 }
 func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 	if len(change.Delta) != 1 || !change.Delta[0].GetEndOfBatch() || change.Delta[0].GetSeqNo() != 0 {
@@ -45,7 +58,7 @@ func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 		if err := c.f.session.Query("INSERT INTO regional_fixture.bounded_receipts (id,marker) VALUES (?,?)", id, *marker).WithContext(ctx).Exec(); err != nil {
 			return err
 		}
-		if err := c.input.ProgressReporter.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: change.Time}); err != nil {
+		if err := c.markHandled(ctx, change.Time); err != nil {
 			return err
 		}
 		c.f.mu.Lock()
@@ -61,9 +74,45 @@ func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 	}
 	return nil
 }
+
+const emptyCheckpointInterval = 5 * time.Second
+
+// The library calls one consumer serially. Only empty windows are coalesced;
+// a handled effect always gets its own immediate durable progress attempt.
+func (c *consumer) markHandled(ctx context.Context, at gocql.UUID) error {
+	if err := c.checkpoint.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: at}); err != nil {
+		return err
+	}
+	c.lastCheckpoint = c.now()
+	c.lastStored = at
+	c.f.handledSaved.Add(1)
+	return nil
+}
 func (c *consumer) Empty(ctx context.Context, at gocql.UUID) error {
-	err := c.input.ProgressReporter.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: at})
+	c.f.emptyCallbacks.Add(1)
+	if c.lastStored != (gocql.UUID{}) {
+		comparison := cdc.CompareTimeUUID(at, c.lastStored)
+		if comparison < 0 {
+			err := errors.New("empty checkpoint regression")
+			fenceEmptyFailure(ctx, err, c.f.abort)
+			return err
+		}
+		if comparison == 0 {
+			c.f.emptyCoalesced.Add(1)
+			return nil
+		}
+	}
+	if !c.lastCheckpoint.IsZero() && c.now().Before(c.lastCheckpoint.Add(emptyCheckpointInterval)) {
+		c.f.emptyCoalesced.Add(1)
+		return nil
+	}
+	err := c.checkpoint.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: at})
 	fenceEmptyFailure(ctx, err, c.f.abort)
+	if err == nil {
+		c.lastCheckpoint = c.now()
+		c.lastStored = at
+		c.f.emptySaved.Add(1)
+	}
 	return err
 }
 
@@ -302,7 +351,16 @@ func run() error {
 	if count != len(expected) {
 		return fmt.Errorf("expected %d receipts, got %d", len(expected), count)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
+	if f.handledSaved.Load() != uint64(len(expected)) {
+		return errors.New("handled-change progress was not immediate for every marker")
+	}
+	if guarded.confirmed.Load() != f.emptySaved.Load()+f.handledSaved.Load() {
+		return errors.New("checkpoint accounting disagrees with durable acknowledgements")
+	}
+	if f.emptyCallbacks.Load() > 100 && f.emptyCoalesced.Load()*2 < f.emptyCallbacks.Load() {
+		return errors.New("fixture did not coalesce at least half of empty callbacks")
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "checkpointing": map[string]any{"empty_interval_seconds": 5, "consumer_instances": f.created.Load(), "empty_callbacks": f.emptyCallbacks.Load(), "empty_saved": f.emptySaved.Load(), "empty_coalesced": f.emptyCoalesced.Load(), "handled_saved": f.handledSaved.Load(), "confirmed_total": guarded.confirmed.Load()}, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
 }
 func main() {
 	if err := run(); err != nil {

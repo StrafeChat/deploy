@@ -379,3 +379,38 @@ it does not invalidate the observed refusal/recovery assertions. The next correc
 remains paused-writer/timestamp-age enforcement or independent late-write reconciliation.
 Long outages beyond retention, distributed consumer ownership, application event mapping,
 authorization and READY recovery remain open. Production remains unchanged.
+
+
+## Empty-window checkpoint coalescing
+
+A deterministic test of the real consumer `Empty` path reproduced the write amplification:
+100 empty callbacks made 100 durable calls before the fix. The unchanged polling/generation
+configuration remains the integration baseline. The fixture consumer now persists empty
+watermarks at most once per five seconds per consumer instance (and suppresses duplicate
+watermarks). It still attempts durable progress immediately **after every handled synthetic
+effect**. It never queues effects behind the empty-window timer or marks them handled first.
+
+Only successful writes start the suppression interval. Failed checkpoints retain their
+fencing/error path and can be retried immediately; a backwards empty watermark is refused.
+Skipped empty watermarks are not advertised as durable, and `End` does not silently flush
+through a cancelled or uncertain context. A restart may scan those already-checked empty
+windows again, starting from the actual saved position; its first empty checkpoint is not
+suppressed by an earlier consumer's timer. Known-change progress remains immediate, so
+this experiment still requires each marker callback once across graceful restarts.
+
+Counters distinguish consumer instances, empty callbacks, saved/coalesced empty watermarks,
+handled-change progress and acknowledged per-stream writes. The rehearsal requires one
+immediate handled checkpoint for every marker, accounting matching the underlying guarded
+acknowledgements, and at least half of empty callbacks coalesced under its aggressive test
+polling configuration. This threshold is a fixture regression signal, not a production SLA.
+The initial generation-switch, delayed-write, crash, retention, quorum-loss and recovery
+checks run unchanged. No production code, polling interval, consistency or retention is
+changed by this experiment.
+
+This reduces idle checkpoint writes, not source-poll or generation discovery traffic.
+It adds a possible five-second empty-window replay interval per consumer and is not a
+global checkpoint/concurrency budget across processes or streams. Production still needs
+bounded aggregate load, jitter/backoff and measured capacity. The guarded repository still
+reads authority before each actual save and rejects expired/uncertain progress; coalescing
+is not a new authorization or retention proof. Paused-writer/timestamp-age safety remains
+a separate correctness gate before application replay.
