@@ -1,0 +1,76 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "3150eca968448429fd5cf3db28b0bdac82250009",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50167547848",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50167550078",
+  "result": "success",
+  "production_changed": false,
+  "image": "scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c",
+  "replication": {
+    "dallas": 1,
+    "germany": 1,
+    "third": 1
+  },
+  "consistency": "QUORUM",
+  "serial_consistency": "SERIAL",
+  "replay": {
+    "input_rows": 3,
+    "passed": [
+      "restart_before-effect_replays_without_duplicate_synthetic_effects",
+      "restart_after-effect_replays_without_duplicate_synthetic_effects",
+      "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+      "missing_known_history_fences_without_advancing"
+    ],
+    "scope": "closed synthetic manifest, full scans, local SQLite effects only",
+    "not_certified": [
+      "open stream completeness",
+      "late writes",
+      "generation discovery",
+      "distributed checkpoint ownership",
+      "external effect idempotence",
+      "authorization and READY replay",
+      "WAN or production delivery"
+    ]
+  },
+  "retention_test": {
+    "log_ttl_seconds": 8,
+    "expired_log_rows": 0,
+    "base_row_retained": true,
+    "consumer_exit_code": 42,
+    "effect_database_created": false,
+    "scope": "Missing rows from a previously observed closed manifest; not detection of unknown history gaps"
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "local_additional_checks": [
+    "crash leaves 0 effects/0 receipts before effect",
+    "crash leaves 1 effect/0 receipts after effect",
+    "crash leaves 1 effect/1 receipt after checkpoint",
+    "identical duplicate CDC identities deduplicate",
+    "conflicting CDC identity refuses before effect database exists"
+  ],
+  "limitations": [
+    "one host, simulated regions",
+    "process crash, not host power-loss durability",
+    "closed manifest/full scans only",
+    "local synthetic effects, not production checkpoints",
+    "no open stream completeness, generation discovery or safe late-write window",
+    "no distributed consumer ownership, external effect idempotence, authorization replay or READY boundary"
+  ]
+}

@@ -199,3 +199,14 @@ needs its own idempotency contract; this experiment makes no exactly-once delive
 The [CDC log schema](https://docs.scylladb.com/manual/stable/features/cdc/cdc-log-table.html)
 and [Scylla CDC reader](https://github.com/scylladb/scylla-cdc-go) remain the primary
 references for a future bounded, generation-aware reader.
+
+
+[The extended three-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50167547848)
+passed at deploy `3150eca968448429fd5cf3db28b0bdac82250009`, including all three crash
+points, missing-known-input refusal, actual log expiry with the base row retained,
+region-loss capture and minority-write refusal. [Deploy configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50167550078)
+also passed. [Recorded evidence](evidence/2026-12-17-cdc-replay.json) separates those results
+from the additional local crash-boundary and duplicate/conflict checks. These are process
+crashes, not host power-loss or distributed consumer-failover certification. Production
+remains unchanged. The next reader milestone is generation-aware bounded polling and a
+proven late-write/retention policy before mapping any application events into replay.
