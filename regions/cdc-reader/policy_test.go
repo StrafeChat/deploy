@@ -62,3 +62,27 @@ func TestRetentionFence(t *testing.T) {
 		})
 	}
 }
+
+func TestEmptyFailureVersusIntentionalStop(t *testing.T) {
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		name  string
+		ctx   context.Context
+		err   error
+		abort bool
+	}{
+		{"history failure", context.Background(), errHistoryExpired, true},
+		{"authority failure", context.Background(), errors.New("quorum unavailable"), true},
+		{"healthy window", context.Background(), nil, false},
+		{"intentional reader stop", stopped, context.Canceled, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			fenceEmptyFailure(tc.ctx, tc.err, func(error) { called = true })
+			if called != tc.abort {
+				t.Fatalf("abort=%v", called)
+			}
+		})
+	}
+}

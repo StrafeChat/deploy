@@ -60,10 +60,15 @@ func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 }
 func (c *consumer) Empty(ctx context.Context, at gocql.UUID) error {
 	err := c.input.ProgressReporter.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: at})
-	if err != nil {
-		c.f.abort(err)
-	}
+	fenceEmptyFailure(ctx, err, c.f.abort)
 	return err
+}
+
+// An intentionally stopped reader must not cancel the fixture's restart phase.
+func fenceEmptyFailure(ctx context.Context, err error, abort func(error)) {
+	if err != nil && ctx.Err() == nil {
+		abort(err)
+	}
 }
 func (*consumer) End() error { return nil }
 func run() error {
