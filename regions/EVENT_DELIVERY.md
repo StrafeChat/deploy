@@ -434,3 +434,45 @@ persistence of every empty callback; per-consumer coalescing addresses that ampl
 No debug-only logs, local dependency fork or production setting was added. Source polling,
 aggregate checkpoint budgets and backoff/jitter still require capacity work. Paused-writer
 safety remains the next correctness gate; production remains unchanged.
+
+
+## Paused writer and authoritative immutable-partition repair
+
+The fixture adds a separate CDC table containing one known partition of immutable operation
+rows. It starts a reader, consumes an anchor to learn the stream, captures a timestamped
+insert for a new operation and holds submission until **saved durable stream progress** is
+more than one second past that timestamp. It then submits the held request at QUORUM.
+This models a writer paused after choosing a timestamp; it does not alter host clocks or
+claim to freeze a process with SIGSTOP. Existing production timestamps/retry behavior stay
+unchanged.
+
+The late base row and its CDC entry must both be readable at QUORUM, with the entry below
+the saved cursor. A later fence marker in the same source partition must be consumed, yet
+the late marker must remain absent from callbacks. This is a required counterexample to
+relying on forward CDC progress alone, including with a larger confidence window.
+
+The recovery experiment stops the reader and scans the **known source partition** at
+QUORUM, with a 100-row limit (oversized or failed reads refuse before applying receipts).
+It reconciles each immutable operation into a synthetic receipt keyed by partition and
+operation id using global SERIAL `INSERT IF NOT EXISTS`, checking existing values on a
+retry. The first scan must recover exactly the missed operation; a second scan must add
+nothing. Reusing its operation id with different data must refuse without changing the
+receipt. Reader restart from unchanged saved progress must then consume a fresh marker;
+all four logical operations must have one receipt each.
+
+The conditional receipt is itself the synthetic effect; it is not an exactly-once wrapper
+for a push, external action or counter. Repair does not rewind CDC, advance its cursor to
+hide a gap, require a Redis wakeup or change the original mutation's timestamp. It does
+not depend on a pre-recorded manifest of expected source rows. That distinguishes it from
+the earlier closed-manifest experiment, but it still knows exactly which partition to scan.
+
+This demonstrates the recovery shape for immutable state only. Production needs exhaustive
+partition discovery (an arbitrary old writer cannot be excluded by a recent-ID/time scan),
+bounded recurring scans and persisted scan ownership/progress, current authorization before
+any delivery, and explicit handling of edits, deletes and retention. Source paging is not
+an atomic snapshot; a concurrent or later insertion needs a subsequent complete pass.
+An immutable-value conflict is an error, never silently overwritten. Clock-skew/write
+visibility bounds, partial-write outcomes and backups still need testing. Application
+replay remains gated on that complete protocol. The parent reader deadline is nine minutes
+and the new phase has its own three-minute deadline, within this synthetic ten-minute log
+retention; production retention policy is unchanged.

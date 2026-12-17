@@ -29,6 +29,7 @@ type factory struct {
 	emptySaved     atomic.Uint64
 	emptyCoalesced atomic.Uint64
 	handledSaved   atomic.Uint64
+	effect         func(context.Context, cdc.Change, *cdc.ChangeRow, string) error
 }
 type checkpointSink interface {
 	MarkProgress(context.Context, cdc.Progress) error
@@ -55,7 +56,11 @@ func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 			return errors.New("unexpected synthetic delta")
 		}
 		id := change.StreamID.String() + ":" + change.Time.String() + fmt.Sprint(row.GetSeqNo())
-		if err := c.f.session.Query("INSERT INTO regional_fixture.bounded_receipts (id,marker) VALUES (?,?)", id, *marker).WithContext(ctx).Exec(); err != nil {
+		if c.f.effect != nil {
+			if err := c.f.effect(ctx, change, row, *marker); err != nil {
+				return err
+			}
+		} else if err := c.f.session.Query("INSERT INTO regional_fixture.bounded_receipts (id,marker) VALUES (?,?)", id, *marker).WithContext(ctx).Exec(); err != nil {
 			return err
 		}
 		if err := c.markHandled(ctx, change.Time); err != nil {
@@ -156,26 +161,9 @@ func run() error {
 	guarded := &guardedProgress{ProgressManagerWithStartTime: progress, start: start, now: time.Now, retention: 600 * time.Second, reserve: 40 * time.Second}
 	f := &factory{session: session, seen: map[string]int{}, streams: map[string]string{}, notify: make(chan string, 32)}
 	config := &cdc.ReaderConfig{Session: session, TableNames: []string{table}, Consistency: gocql.Quorum, ProgressManager: guarded, ChangeConsumerFactory: f, Advanced: cdc.AdvancedReaderConfig{ConfidenceWindowSize: 30 * time.Second, QueryTimeWindowSize: 2 * time.Second, PostEmptyQueryDelay: 100 * time.Millisecond, PostNonEmptyQueryDelay: 100 * time.Millisecond, PostGenerationFetchDelay: time.Second}}
-	ctx, cancel := context.WithTimeout(context.Background(), 480*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 540*time.Second)
 	defer cancel()
-	launch := func() (context.CancelFunc, chan error, error) {
-		reader, e := cdc.NewReader(ctx, config)
-		if e != nil {
-			return nil, nil, e
-		}
-		child, stopCause := context.WithCancelCause(ctx)
-		stop := func() { stopCause(context.Canceled) }
-		f.abort = func(err error) { log.Printf("fencing fixture reader: %v", err); stopCause(err) }
-		done := make(chan error, 1)
-		go func() {
-			runErr := reader.Run(child)
-			if cause := context.Cause(child); cause != nil && !errors.Is(cause, context.Canceled) {
-				runErr = cause
-			}
-			done <- runErr
-		}()
-		return stop, done, nil
-	}
+	launch := func() (context.CancelFunc, chan error, error) { return launchReader(ctx, config, f) }
 	write := func(marker string, at time.Time) error {
 		return session.Query("INSERT INTO regional_fixture.bounded_probe (key,value) VALUES ('same-partition',?) USING TIMESTAMP ?", marker, at.UnixMicro()).WithContext(ctx).Exec()
 	}
@@ -332,6 +320,13 @@ func run() error {
 	if err := stopReader(stop, done); err != nil {
 		return err
 	}
+	var pausedResult *pausedEvidence
+	if os.Getenv("REGIONAL_PAUSED") == "1" {
+		pausedResult, err = pausedWriter(ctx, session)
+		if err != nil {
+			return err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, marker := range expected {
@@ -360,7 +355,7 @@ func run() error {
 	if f.emptyCallbacks.Load() > 100 && f.emptyCoalesced.Load()*2 < f.emptyCallbacks.Load() {
 		return errors.New("fixture did not coalesce at least half of empty callbacks")
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "checkpointing": map[string]any{"empty_interval_seconds": 5, "consumer_instances": f.created.Load(), "empty_callbacks": f.emptyCallbacks.Load(), "empty_saved": f.emptySaved.Load(), "empty_coalesced": f.emptyCoalesced.Load(), "handled_saved": f.handledSaved.Load(), "confirmed_total": guarded.confirmed.Load()}, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "paused_writer": pausedResult, "checkpointing": map[string]any{"empty_interval_seconds": 5, "consumer_instances": f.created.Load(), "empty_callbacks": f.emptyCallbacks.Load(), "empty_saved": f.emptySaved.Load(), "empty_coalesced": f.emptyCoalesced.Load(), "handled_saved": f.handledSaved.Load(), "confirmed_total": guarded.confirmed.Load()}, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
 }
 func main() {
 	if err := run(); err != nil {
