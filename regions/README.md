@@ -121,7 +121,12 @@ requires a new active generation and stream ID, and restarts from its saved prog
 The [live bootstrap run](https://github.com/StrafeChat/deploy/actions/runs/50171373747)
 passed with six markers consumed once and a changed stream id;
 [recorded evidence](evidence/2026-12-17-cdc-bootstrap.json) describes its limits.
-Application replay and polling through quorum loss remain unverified.
+The [quorum-loss run](https://github.com/StrafeChat/deploy/actions/runs/50173581008)
+also passed: failed source polls, refused guarded progress, ten seconds fenced with no new
+acknowledged checkpoints, then recovery of a pending acknowledged marker. See
+[quorum evidence](evidence/2026-12-17-cdc-quorum.json). This is test-controller fencing;
+production consumer readiness and application replay remain unimplemented. The very high
+checkpoint count also requires coalescing/backoff and capacity work before production.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 

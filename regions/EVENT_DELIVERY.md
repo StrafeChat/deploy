@@ -355,3 +355,27 @@ marker callbacks and durable synthetic receipts once each. The reader's total de
 eight minutes, within this fixture's ten-minute CDC retention. This short outage does not
 test retention expiry during a long partition, a paused writer, distributed ownership,
 external effects, application authorization or READY replay.
+
+
+[The quorum-loss run](https://github.com/StrafeChat/deploy/actions/runs/50173581008)
+passed at deploy `11f3595181e8afda6e4c8d20e9690f6c3219c9f0`, as did
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50173581939).
+The survivor reported QUORUM requiring two replicas with one alive. The observer recorded
+4,822 background CDC source-query authority failures before controller fencing (checkpoint
+workers did not report an authority failure first in this run). Both explicit source and
+guarded progress probes refused. Acknowledged checkpoint count stayed at 1,434,814 during
+the ten-second fenced interval; that count includes healthy polling before the outage.
+After restoration, the pending acknowledged marker and new recovery marker were each
+consumed once, leaving eight observed callbacks and eight synthetic durable receipts.
+Earlier bootstrap, delayed-write, crash replay, actual expiry and minority phases passed.
+[Recorded evidence](evidence/2026-12-17-cdc-quorum.json) separates these guarantees from
+partial/uncertain writes and production fencing, which this fixture does not implement.
+
+The high checkpoint count is a capacity finding, not a production configuration to copy:
+the experiment polls every 100ms and immediately persists per-stream empty-window progress.
+Production needs bounded/coalesced checkpointing, retry/concurrency budgets and measured
+load, while retaining effect-before-progress and expiry fencing. This adds a capacity gate;
+it does not invalidate the observed refusal/recovery assertions. The next correctness gate
+remains paused-writer/timestamp-age enforcement or independent late-write reconciliation.
+Long outages beyond retention, distributed consumer ownership, application event mapping,
+authorization and READY recovery remain open. Production remains unchanged.

@@ -1,0 +1,96 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "11f3595181e8afda6e4c8d20e9690f6c3219c9f0",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50173581008",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50173581939",
+  "production_changed": false,
+  "result": {
+    "confidence_seconds": 30,
+    "consistency": "QUORUM",
+    "generation": "2026-12-17T22:32:03.275Z",
+    "quorum_loss": {
+      "reader_poll_authority_failures": 4822,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 1434814,
+      "confirmed_checkpoints_after_fenced_interval": 1434814,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "result": "PASS",
+    "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification",
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "streams": {
+      "after-bootstrap": "cf72fc1cce410f7bba5320646c001471",
+      "after-generation-restart": "cf72fc1cce410f7bba5320646c001471",
+      "after-quorum-recovery": "cf72fc1cce410f7bba5320646c001471",
+      "after-restart": "cf72fc1cce410f7bc7cba957e8000a11",
+      "before-bootstrap": "cf72fc1cce410f7b2a769b1dd0000f71",
+      "delayed-older": "cf72fc1cce410f7b65b0107240000541",
+      "newer": "cf72fc1cce410f7b65b0107240000541",
+      "pending-before-quorum-loss": "cf72fc1cce410f7bba5320646c001471"
+    },
+    "switched_generation": "2026-12-17T22:35:28.363Z",
+    "window_seconds": 2
+  },
+  "outage": {
+    "stopped_nodes": [
+      "dallas",
+      "germany"
+    ],
+    "running_nodes": [
+      "third",
+      "third-extra"
+    ],
+    "replication": {
+      "dallas": 1,
+      "germany": 1,
+      "third": 1
+    },
+    "quorum_read_required": 2,
+    "quorum_read_alive": 1,
+    "recovery_read_value": "pending-before-quorum-loss"
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "capacity_finding": {
+    "confirmed_checkpoints_before_fence": 1434814,
+    "interpretation": "Includes healthy polling, generation transition and reader restarts before fencing. Aggressive 100ms poll delays and per-stream empty-window checkpoints are experimental; requires coalescing/backoff/capacity work before production."
+  },
+  "limits": [
+    "single-host synthetic fixture, no WAN/capacity certification",
+    "test controller stops/joins reader; no production consumer readiness/admission implemented",
+    "confirmed acknowledgements unchanged while fenced, not proof all replicas unchanged after failed writes",
+    "short outage within retention, not a long partition or expired cursor recovery",
+    "graceful reader restart, not distributed consumer takeover",
+    "synthetic receipts, not exactly-once external effects or application delivery",
+    "paused-writer/timestamp policy, authorization replay and READY boundary remain open"
+  ]
+}
