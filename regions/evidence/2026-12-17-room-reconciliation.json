@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-17",
+  "backend_commit": "5d6944960ccc05048f63ff0e5ba6dda90a3d87af",
+  "scope": "Bounded opt-in room/space reconciliation and shared authority read fixes; not complete regional failover.",
+  "federation_e2e": {
+    "run": "https://github.com/StrafeChat/equinox/actions/runs/50124402359",
+    "result": {
+      "pass": 115,
+      "fail": 0,
+      "failures": []
+    },
+    "STARGATE_RECHECK_ROOMS": true
+  },
+  "deployment_config_ci": "https://github.com/StrafeChat/deploy/actions/runs/50123283987",
+  "fault": {
+    "canonical_membership_deleted": [
+      "origin",
+      "mirror"
+    ],
+    "locator_indexes": "deliberately left stale",
+    "notification": "none; absence of revocation events asserted",
+    "database_scope": "disposable fede2e_* keyspaces created by the harness"
+  },
+  "verified": [
+    "old socket closes without notification",
+    "account session remains valid",
+    "normal federation resync does not undo authority revocation",
+    "fresh READY omits removed space and rooms",
+    "unaffected member still receives authorized messages",
+    "closed and reconnected removed member receive no later room content",
+    "unknown thread-parent metadata fails the shared snapshot",
+    "recovered override-reader panic fails the shared snapshot",
+    "READY error closes and releases connection",
+    "concurrency/deadline and grant/unsubscribe regressions",
+    "room reconciliation disabled by default"
+  ],
+  "limits": [
+    "Periodic enforcement, not instantaneous revocation",
+    "Room checks are opt-in staging only; production setting unchanged",
+    "No cross-socket deduplication or per-space batching; large accounts/slow quorums can cause reconnect churn",
+    "No WAN or capacity certification",
+    "No durable event replay/checkpoints or atomic READY cursor handshake",
+    "Existing independent-region Redis/ID, object storage and voice launch gates remain"
+  ],
+  "production_changed": false,
+  "backend_ci": {
+    "run": "https://github.com/StrafeChat/equinox/actions/runs/50124402364",
+    "result": "success",
+    "checks": [
+      "race tests",
+      "vet",
+      "build",
+      "vulnerability check",
+      "database integration"
+    ]
+  }
+}

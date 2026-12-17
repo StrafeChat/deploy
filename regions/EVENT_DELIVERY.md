@@ -122,7 +122,8 @@ credential/authority failures; they are not a full live-database regional gatewa
 
 ## Prepared room-access reconciliation
 
-Equinox `607e1e2` adds `STARGATE_RECHECK_ROOMS=true` as an **opt-in staging** setting.
+Equinox `5d6944960ccc05048f63ff0e5ba6dda90a3d87af` (including `607e1e2` and
+`14c4741`) adds `STARGATE_RECHECK_ROOMS=true` as an **opt-in staging** setting.
 It defaults to false and is passed through compose without enabling it on production.
 During the existing periodic credential pass, it checks held room/space subscriptions with
 the same subscription authorizer used for joins. No access is inferred from cached scopes.
@@ -145,12 +146,27 @@ Two always-active resolver/admission fixes are independent of the staging switch
   of losing the inherited Section deny. A recovered override-reader panic also fails the
   snapshot rather than treating an unfilled override set as authoritative.
 - READY checks canonical space membership before trusting a `spaces_by_user` locator.
-  A stale index cannot re-subscribe a removed member to the space on reconnect.
+  A stale index cannot re-subscribe a removed member to the space on reconnect. If READY
+  assembly fails, the socket closes and its slot is released instead of advertising an
+  empty account as a successful READY; reconnect can retry authoritative reads.
 
 Local fault tests observed both permission-snapshot failures before the fix. Reconciliation
 coverage includes denial, read errors, timeouts, recovered panics, grant/unsubscribe races,
 shared deadline and concurrency limits, default-off behavior and unrelated-socket survival.
 The two-instance fixture now runs with the staging switch enabled and includes a guarded,
-disposable-keyspace-only membership deletion, without API calls or publication. It checks
-closure, a still-valid account session, fresh READY excluding the stale space, and continued
-content delivery to another member. CI evidence is recorded after that run completes.
+disposable-keyspace-only membership deletion at origin and mirror, without API calls or
+publication, while leaving locator indexes stale. It checks closure, absence of revocation
+notifications, a still-valid account session, fresh READY excluding the stale space, and
+continued content delivery to another member.
+
+[The live two-instance test](https://github.com/StrafeChat/equinox/actions/runs/50124402359)
+passed with **115 assertions and no failures**. [Recorded evidence](evidence/2026-12-17-room-reconciliation.json)
+describes the scope and limits. The first attempt removed only the mirror row; normal
+federation resync correctly repaired it from the still-valid origin member. The fixture was
+corrected to revoke at the authority too, then confirmed no revocation notification arrived.
+This is a single-host two-instance integration test, not same-instance WAN failover.
+
+[Backend CI and database integration](https://github.com/StrafeChat/equinox/actions/runs/50124402364)
+also passed at this head, as did the [compose/configuration and image checks](https://github.com/StrafeChat/deploy/actions/runs/50123283987).
+The verified backend head is on `dev`. Production remains unchanged and periodic room
+reconciliation remains disabled by default.
