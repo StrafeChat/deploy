@@ -40,14 +40,14 @@ Run from the deploy checkout:
 ./scripts/rehearse-regional-scylla.sh
 ```
 
-A dedicated Linux test host needs at least 196608 free AIO slots. The script checks
+A dedicated Linux test host needs at least 262144 free AIO slots. The script checks
 this without changing host settings; the manual GitHub workflow configures its own
 disposable runner. A failed preflight is not a cluster correctness result.
 
 The rehearsal requires an x86-64 Linux host, Docker, Python 3 and Go 1.27.5 or newer.
 The manual workflow installs its pinned Go toolchain. The separate CDC reader module
 is compiled for Linux amd64 and copied only into the disposable third-DC container.
-Allow roughly 3 GiB for the Scylla processes plus host/Docker overhead. The image is pinned;
+Allow roughly 4 GiB for the Scylla processes plus host/Docker overhead. The image is pinned;
 `REHEARSAL_SCYLLA_IMAGE` can explicitly select another version for compatibility testing.
 All created containers, volumes and the network are removed on exit. Evidence remains in
 an isolated temporary directory printed at completion. Tests cover a concurrent global SERIAL uniqueness claim, cross-DC reads/writes,
@@ -116,8 +116,9 @@ production consumer checkpoints, authorization-aware replay and application deli
 The rehearsal now also tests closed-manifest process-crash replay and known-history expiry;
 see the event-delivery document for the deliberately limited scope. A separately pinned
 Go experiment adds generation discovery, bounded polling, a delayed older mutation and
-restart from per-stream Scylla progress. Actual topology-driven generation switching and
-application replay remain unverified.
+restart from per-stream Scylla progress. The extended rehearsal now bootstraps a fourth node in the third DC while polling,
+requires a new active generation and stream ID, and restarts from its saved progress.
+Application replay and polling through quorum loss remain unverified.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 

@@ -7,8 +7,8 @@ fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")/../regions" && pwd)/replay_fixture
 # before creating resources; never silently change an operator's kernel settings.
 if [ -r /proc/sys/fs/aio-max-nr ] && [ -r /proc/sys/fs/aio-nr ]; then
   free_aio=$(( $(cat /proc/sys/fs/aio-max-nr) - $(cat /proc/sys/fs/aio-nr) ))
-  if [ "$free_aio" -lt 196608 ]; then
-    echo 'Need at least 196608 free Linux AIO slots for three disposable Scylla nodes.' >&2
+  if [ "$free_aio" -lt 262144 ]; then
+    echo 'Need at least 262144 free Linux AIO slots for four disposable Scylla nodes.' >&2
     echo 'Use the Regional Scylla rehearsal workflow or provision a dedicated test host; no host settings changed.' >&2
     exit 1
   fi
@@ -59,17 +59,17 @@ ready() {
 }
 cql() { local address; address=$(node_ip "$1"); docker exec "$1" cqlsh "$address" -e "$2"; }
 start() {
-  local dc=$1 seed=${2:-} volume node
-  node="$name-$dc"
-  mkdir -p "$work/$dc"
-  printf 'dc=%s\nrack=rack1\nprefer_local=true\n' "$dc" > "$work/$dc/cassandra-rackdc.properties"
+  local dc=$1 seed=${2:-} label=${3:-$1} volume node
+  node="$name-$label"
+  mkdir -p "$work/$label"
+  printf 'dc=%s\nrack=rack1\nprefer_local=true\n' "$dc" > "$work/$label/cassandra-rackdc.properties"
   volume=$(docker volume create --label strafe.regional-rehearsal="$name")
   volumes+=("$volume")
   containers+=("$node")
   args=(--smp 1 --memory 1G --overprovisioned 1 --developer-mode 1 --endpoint-snitch GossipingPropertyFileSnitch)
   if [ -n "$seed" ]; then args+=(--seeds "$seed"); fi
   docker run -d --name "$node" --network "$network" --label strafe.regional-rehearsal="$name" \
-    -v "$volume:/var/lib/scylla" -v "$work/$dc/cassandra-rackdc.properties:/etc/scylla/cassandra-rackdc.properties:ro" \
+    -v "$volume:/var/lib/scylla" -v "$work/$label/cassandra-rackdc.properties:/etc/scylla/cassandra-rackdc.properties:ro" \
     "$image" "${args[@]}" >/dev/null
   echo "Waiting for synthetic DC $dc"
   ready "$node"
@@ -148,8 +148,30 @@ read_value "$germany" survived-germany
 record 'germany_return_observes_acknowledged_write'
 # The executable runs inside our third-DC container. No DB ports or operator .env.
 docker cp "$work/bounded-reader" "$third:/tmp/bounded-reader" >/dev/null
-docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader 2>&1 | tee "$work/bounded-reader.jsonl"
-record 'bounded_cdc_generation_discovery_delayed_write_and_saved_restart'
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_TOPOLOGY=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/bounded-reader.jsonl" 2>&1 &
+reader_pid=$!
+for attempt in $(seq 1 100); do
+  if docker exec "$third" test -f /tmp/strafe-cdc-bootstrap-ready; then break; fi
+  if ! kill -0 "$reader_pid" 2>/dev/null || [ "$attempt" = 100 ]; then
+    cat "$work/bounded-reader.jsonl"; echo 'Reader did not reach bootstrap barrier' >&2; exit 1
+  fi
+  sleep 2
+ done
+# Same third DC, RF remains one there: four nodes do not mean four data replicas.
+start third "$seed" third-extra
+extra="$name-third-extra"
+for attempt in $(seq 1 60); do
+  if docker exec "$dallas" nodetool status | tee "$work/topology-after-bootstrap.txt" | awk '$1=="UN" {n++} END {exit n!=4}'; then break; fi
+  if [ "$attempt" = 60 ]; then echo 'Fourth node did not join' >&2; exit 1; fi
+  sleep 2
+ done
+docker exec "$third" touch /tmp/strafe-cdc-bootstrap-done
+if wait "$reader_pid"; then
+  cat "$work/bounded-reader.jsonl"
+else
+  cat "$work/bounded-reader.jsonl"; exit 1
+fi
+record 'bounded_cdc_real_bootstrap_generation_switch_and_saved_restart'
 
 # Restart real child processes against actual captured CDC rows. All acknowledged
 # fixture inserts are finished: the manifest is closed, not a live-stream watermark.
@@ -175,7 +197,7 @@ fi
 cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.expiry_probe WHERE key='expires-from-log';" > "$work/expiry-base.txt"
 grep -Fq 'base-remains' "$work/expiry-base.txt"
 record 'actual_cdc_expiry_fences_known_manifest_while_base_row_remains'
-docker stop -t 10 "$germany" "$third" >/dev/null
+docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null
 if write "$dallas" must-not-acknowledge > "$work/minority.txt" 2>&1; then

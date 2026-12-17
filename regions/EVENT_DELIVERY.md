@@ -277,3 +277,31 @@ parent fixture and suppress the restart phase. Regression tests cover both inten
 stop and real uncertainty. Actual topology-driven generation switching, polling through
 quorum loss and the production late-writer policy remain next gates. No production setting,
 user table, migration or application publisher changed.
+
+
+## Real bootstrap generation-switch rehearsal
+
+The next fixture extends the same bounded reader without changing production code. The
+shell waits until the live reader consumes `before-bootstrap`, then adds a fourth node
+in the existing third DC. NTS replication stays Dallas 1 / Germany 1 / third 1: this is
+four nodes holding three replicas per partition, not a new four-replica quorum rule.
+The AIO preflight now requires 262144 free slots; memory budget is roughly four GiB plus
+host/build overhead. No host kernel setting is changed outside the disposable CI runner.
+
+After all four nodes report UN, the fixture queries generation metadata at QUORUM and
+waits past the newer generation's activation timestamp before writing `after-bootstrap`.
+The same reader must consume it, persist that newer generation and use a different stream
+id for the same base partition. It then restarts from saved progress and consumes
+`after-generation-restart`. All six marker callbacks and synthetic durable receipts must
+occur once. Initial delayed-write/restart and later crash/retention/minority checks remain.
+The minority test stops both nodes in the third DC, so it still leaves just Dallas's one
+replica. The additional node is removed with the other disposable resources on exit.
+
+This tests real bootstrap and observed generation/stream transition, not just a mocked
+metadata row. The old marker is fully consumed before bootstrap begins; arbitrary
+in-flight batches at a boundary, decommission, failed/bootstrap recovery, old metadata
+expiry and quorum loss while polling still need separate fault cases. The six-minute
+reader deadline and ten-minute log TTL bound this experiment; production late-writer,
+retention/restore, ownership, authorization and READY requirements remain unchanged.
+[Scylla CDC generation changes](https://docs.scylladb.com/manual/stable/features/cdc/cdc-stream-changes.html)
+describes why node bootstrap creates a new generation and why its activation must be awaited.

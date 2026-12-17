@@ -20,6 +20,7 @@ type factory struct {
 	session *gocql.Session
 	mu      sync.Mutex
 	seen    map[string]int
+	streams map[string]string
 	notify  chan string
 	abort   func(error)
 }
@@ -49,7 +50,9 @@ func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
 		}
 		c.f.mu.Lock()
 		c.f.seen[*marker]++
+		c.f.streams[*marker] = change.StreamID.String()
 		c.f.mu.Unlock()
+		log.Printf("fixture marker %s on stream %s", *marker, change.StreamID.String())
 		select {
 		case c.f.notify <- *marker:
 		case <-ctx.Done():
@@ -100,9 +103,9 @@ func run() error {
 		return err
 	}
 	guarded := &guardedProgress{progress, start, time.Now, 600 * time.Second, 40 * time.Second}
-	f := &factory{session: session, seen: map[string]int{}, notify: make(chan string, 32)}
+	f := &factory{session: session, seen: map[string]int{}, streams: map[string]string{}, notify: make(chan string, 32)}
 	config := &cdc.ReaderConfig{Session: session, TableNames: []string{table}, Consistency: gocql.Quorum, ProgressManager: guarded, ChangeConsumerFactory: f, Advanced: cdc.AdvancedReaderConfig{ConfidenceWindowSize: 30 * time.Second, QueryTimeWindowSize: 2 * time.Second, PostEmptyQueryDelay: 100 * time.Millisecond, PostNonEmptyQueryDelay: 100 * time.Millisecond, PostGenerationFetchDelay: time.Second}}
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 360*time.Second)
 	defer cancel()
 	f.abort = func(err error) { log.Printf("fencing fixture reader: %v", err); cancel() }
 	launch := func() (context.CancelFunc, chan error, error) {
@@ -182,12 +185,67 @@ func run() error {
 	if err := await(map[string]bool{"after-restart": true}, done); err != nil {
 		return err
 	}
+	expected := []string{"newer", "delayed-older", "after-restart"}
+	var switchedGeneration time.Time
+	if os.Getenv("REGIONAL_TOPOLOGY") == "1" {
+		// Keep this reader alive while the shell bootstraps a real node.
+		if err := write("before-bootstrap", time.Now()); err != nil {
+			return err
+		}
+		if err := await(map[string]bool{"before-bootstrap": true}, done); err != nil {
+			return err
+		}
+		baseline, err := progress.GetCurrentGeneration(ctx)
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile("/tmp/strafe-cdc-bootstrap-ready", []byte(baseline.UTC().Format(time.RFC3339Nano)), 0600); err != nil {
+			return err
+		}
+		switchedGeneration, err = awaitGeneration(ctx, session, baseline, done)
+		if err != nil {
+			return err
+		}
+		if err := write("after-bootstrap", time.Now()); err != nil {
+			return err
+		}
+		if err := await(map[string]bool{"after-bootstrap": true}, done); err != nil {
+			return err
+		}
+		saved, err := progress.GetCurrentGeneration(ctx)
+		if err != nil {
+			return err
+		}
+		if !saved.Equal(switchedGeneration) {
+			return fmt.Errorf("reader saved generation %v, expected %v", saved, switchedGeneration)
+		}
+		f.mu.Lock()
+		oldStream, newStream := f.streams["before-bootstrap"], f.streams["after-bootstrap"]
+		f.mu.Unlock()
+		if oldStream == "" || newStream == "" || oldStream == newStream {
+			return errors.New("bootstrap did not change marker stream")
+		}
+		if err := stopReader(stop, done); err != nil {
+			return err
+		}
+		stop, done, err = launch()
+		if err != nil {
+			return err
+		}
+		if err := write("after-generation-restart", time.Now()); err != nil {
+			return err
+		}
+		if err := await(map[string]bool{"after-generation-restart": true}, done); err != nil {
+			return err
+		}
+		expected = append(expected, "before-bootstrap", "after-bootstrap", "after-generation-restart")
+	}
 	if err := stopReader(stop, done); err != nil {
 		return err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, marker := range []string{"newer", "delayed-older", "after-restart"} {
+	for _, marker := range expected {
 		if f.seen[marker] != 1 {
 			return fmt.Errorf("unexpected replay count %s: %d", marker, f.seen[marker])
 		}
@@ -201,10 +259,10 @@ func run() error {
 	if err := iter.Close(); err != nil {
 		return err
 	}
-	if count != 3 {
-		return fmt.Errorf("expected 3 receipts, got %d", count)
+	if count != len(expected) {
+		return fmt.Errorf("expected %d receipts, got %d", len(expected), count)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "scope": "single-generation discovery, bounded polling, delayed timestamp and persisted restart; no topology switch or application delivery certification"})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch; no application or WAN certification"})
 }
 func main() {
 	if err := run(); err != nil {
