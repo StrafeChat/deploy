@@ -347,6 +347,33 @@ Its identity key is generated on first start. The optional `PUSH_*` settings are
 `.env.example`, and [`docs/PUSH.md`](docs/PUSH.md) covers the privacy model, the protocol and
 troubleshooting.
 
+### Web client on another host
+
+Normally you don't choose where the web client lives: `https://DOMAIN/` is the client, and
+it finds the API because the same host serves both. If you also want to serve the built
+client somewhere else - Vercel, Netlify, Cloudflare Pages, a static bucket, another domain -
+it works with no rebuild, whichever host that is:
+
+1. Build the client from
+   [web.strafe.chat](https://github.com/StrafeChat/web.strafe.chat) (`npm run build`) and
+   deploy `dist/` to that host. No `VITE_*` variables are needed.
+2. List the host's origin in `.env` and restart the API and gateway:
+
+   ```
+   EXTRA_WEB_ORIGINS=https://strafe-chat.vercel.app
+   docker compose up -d equinox-api equinox-stargate
+   ```
+
+3. Open the client on that host. Its sign-in page asks which instance the account lives on
+   - enter `DOMAIN` (or share the link as `https://strafe-chat.vercel.app/?instance=DOMAIN`).
+   The client remembers the choice for that host and talks to your API, gateway and CDN.
+
+The client's own host serving `/api`, `/gateway` and `/cdn` from your instance (a reverse
+proxy or the host's rewrites) needs none of this - it is detected on the sign-in page and
+left alone. Two features stay tied to `https://DOMAIN`: passkeys (created for that origin)
+and single sign-on (the provider returns to `https://DOMAIN/auth/sso/callback`), so use the
+instance's own domain for those.
+
 ## Building from source
 
 `docker compose up --build` builds each service from its GitHub repository, pinned in
