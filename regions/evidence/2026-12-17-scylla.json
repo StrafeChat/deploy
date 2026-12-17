@@ -1,0 +1,41 @@
+{
+  "date": "2026-12-17",
+  "scope": "Isolated synthetic Scylla substrate; three logical datacenters on one CI runner. Not application or WAN failover certification.",
+  "run": "https://github.com/StrafeChat/deploy/actions/runs/50112591799",
+  "deploy_commit": "5e82b1b",
+  "backend_commit": "8dc466789d4506876b2324b8686322ab4644b343",
+  "image": "scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c",
+  "replication": {
+    "strategy": "NetworkTopologyStrategy",
+    "dallas": 1,
+    "germany": 1,
+    "third": 1,
+    "tablets": false
+  },
+  "consistency": {
+    "ordinary": "QUORUM",
+    "conditional": "SERIAL"
+  },
+  "passed": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "dallas_loss_survivors_read_write",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "germany_return_observes_acknowledged_write",
+    "minority_refuses_quorum_write",
+    "PASS: substrate only; no application, Redis or WAN certification"
+  ],
+  "minority_result": "<stdin>:1:NoHostAvailable: ('Unable to complete the operation against any hosts', {<Host: 172.18.0.2:9042 dallas>: Unavailable('Error from server: code=1000 [Unavailable exception] message=\"Cannot achieve consistency level for cl QUORUM. Requires 2, alive 1\" info={\\'consistency\\': \\'QUORUM\\', \\'required_replicas\\': 2, \\'alive_replicas\\': 1}')})",
+  "serial_claims": {
+    "dallas": "Consistency level set to QUORUM.\nSerial consistency level set to SERIAL.\n\n [applied] | key  | value\n-----------+------+-------\n      True | null |  null",
+    "germany": "Consistency level set to QUORUM.\nSerial consistency level set to SERIAL.\n\n [applied] | key       | value\n-----------+-----------+--------\n     False | one-claim | dallas"
+  },
+  "limits": [
+    "No application schema or E2EE data used",
+    "No WAN partition/latency test",
+    "One host per logical DC; no within-region host redundancy",
+    "Redis, storage replication and media failover not implemented or certified",
+    "Returning-node checks were quorum reads, not proof of complete local replica convergence"
+  ]
+}

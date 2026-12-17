@@ -66,6 +66,16 @@ and [federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50111118
 also passed. Use that commit or a descendant for staging; older images do not implement
 the new setting. These checks are separate from the three-DC substrate rehearsal below.
 
+## Substrate rehearsal result
+
+[The three-DC run](https://github.com/StrafeChat/deploy/actions/runs/50112591799) passed on
+2026-12-17. [Recorded evidence](evidence/2026-12-17-scylla.json) includes the exact image,
+replication/consistency settings, both CAS results and the minority-write refusal. Dallas
+and Germany loss/rejoin scenarios passed. Returning-node quorum reads prove access to
+acknowledged data through the recovered coordinator; they do not prove every local replica
+has fully converged. The first two attempts exposed harness startup configuration and
+Scylla tablet/LWT compatibility issues; those were corrected before this passing run.
+
 ## Required application changes before regional launch
 
 Prefer extending existing Scylla-backed repositories and the gateway publishing interface;
