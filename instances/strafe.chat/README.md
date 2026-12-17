@@ -29,7 +29,7 @@ configuration keep serving other operators' web clients at their domain root.
    `equinox-api`, `equinox-stargate` and `caddy` with `--no-deps` (no migrations).
 4. Point strafe.chat (and www when used) to this Caddy host. The Cloudflare Origin
    certificate must cover all three names; authenticated origin pulls remain enabled.
-5. Verify the landing, `/app`, `/login`, `/api/health`, discovery, redirect paths/queries,
+5. Verify the landing, `/app`, `/login`, `/api/`, discovery, redirect paths/queries,
    gateway handshakes and old service endpoints before considering the cutover complete.
 
 Redirects are temporary during the cutover so a browser does not permanently cache an
@@ -38,3 +38,9 @@ these can become permanent redirects.
 
 Rollback: remove the override symlink, recreate the four services without it, and restore
 any changed DNS records. Keep the previous landing export until validation finishes.
+
+During DNS preparation, the production host can use an ignored `staged.Caddyfile` and
+a local `docker-compose.override.yml` that keep app.strafe.chat serving its UI and retain
+its existing web/API configuration. The staged apex routes already serve the combined site.
+After DNS points to Caddy and the apex routes pass public checks, replace that local file
+with the symlink above and recreate the four services to activate canonical URLs and redirects.
