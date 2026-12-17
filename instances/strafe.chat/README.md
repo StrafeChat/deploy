@@ -12,7 +12,10 @@ configuration keep serving other operators' web clients at their domain root.
   Other page paths redirect unchanged to the main domain.
 - Both origins retain API, gateway, CDN, LiveKit, push and federation discovery routes.
   `DOMAIN=app.strafe.chat` remains the federation identity; changing it would rename
-  accounts and their Olm identity namespace. This is a web-origin move only.
+  accounts and their Olm identity namespace. Public profiles use the hostname of `services.web.url`, and `INSTANCE_NAME=strafe.chat`
+  names the official account and mail. Public service URLs also use strafe.chat. The
+  app.strafe.chat federation namespace stays intact for existing peers and encryption
+  keys; this is not an account identity migration.
 - Existing browser keys/session storage remain under app.strafe.chat. A person who needs
   to create a backup there can visit `https://app.strafe.chat/?legacy=1`; this opts that
   browser into the old UI for one week. Nothing transfers private keys through Caddy.

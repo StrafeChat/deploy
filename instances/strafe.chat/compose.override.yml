@@ -12,7 +12,12 @@ services:
       STRAFE_CDN_URL: https://strafe.chat/cdn
   equinox-api:
     environment:
+      INSTANCE_NAME: strafe.chat
       WEB_URL: https://strafe.chat
+      NEBULA_PUBLIC_URL: https://strafe.chat/cdn
+      FEDERATION_PUBLIC_URL: https://strafe.chat/api
+      FEDERATION_GATEWAY_URL: wss://strafe.chat/gateway/events
+      LIVEKIT_URL: wss://strafe.chat/livekit
       CORS_ORIGINS: https://app.strafe.chat,https://strafe.chat,${EXTRA_WEB_ORIGINS:-}
   equinox-stargate:
     environment:

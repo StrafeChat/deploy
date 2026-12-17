@@ -265,6 +265,7 @@ services:
       SMTP_USERNAME: ${SMTP_USERNAME:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
+      INSTANCE_NAME: ${INSTANCE_NAME:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-StrafeChat}
       EMAIL_VERIFICATION: ${EMAIL_VERIFICATION:-false}
       # Nebula: internal URL for uploads, public URL embedded in asset links.
