@@ -66,6 +66,33 @@ and [federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50111118
 also passed. Use that commit or a descendant for staging; older images do not implement
 the new setting. These checks are separate from the three-DC substrate rehearsal below.
 
+## Gateway interruption safeguard
+
+Equinox `e43ad8d` adds an event-stream admission fence. Until Redis confirms the subscription,
+new gateway connections receive 503. A detected read error, timeout or re-subscription
+closes old sockets; authentication crossing that gap cannot register after recovery.
+Reconnecting people authenticate directly against Scylla rather than the session cache,
+and obtain a fresh READY and subscriptions. `GET /readyz` on the gateway port reports only
+this event-stream readiness (204/503); it is not a whole-region health check and no
+production ingress configuration has been changed.
+
+Local `go test -race ./...`, `go vet ./...` and `go build ./cmd/...` passed. The Stargate
+suite also passed against a disposable Redis. [CI, including database integration](https://github.com/StrafeChat/equinox/actions/runs/50114545695)
+and [two-instance privacy tests](https://github.com/StrafeChat/equinox/actions/runs/50114545670)
+passed for this commit. Fault tests terminate only the test's named
+Pub/Sub TCP connection and verify that its WebSocket closes, the subscription recovers,
+fresh authentication runs and a revoked identity is refused. They also cover idle ping
+survival, cancellation, refusing admissions before readiness, and authentication in flight
+across a recovered gap. These are single-host fault tests, not WAN or complete regional
+failover certification.
+
+This is a safeguard while durable publication/replay is prepared. It does not replay missed
+events, make mutation plus publication atomic, or detect a publish that never reached Redis.
+Detection is bounded by read/network timeouts and process scheduling, not instantaneous.
+A fresh READY is not an atomic snapshot plus event cursor. API caches, node-registry leases,
+connection caps, IDs and other Redis responsibilities in the table below remain open.
+Do not replace the shared Redis with independent regional Redis deployments yet.
+
 ## Substrate rehearsal result
 
 [The three-DC run](https://github.com/StrafeChat/deploy/actions/runs/50112591799) passed on
