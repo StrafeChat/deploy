@@ -78,7 +78,7 @@ for attempt in $(seq 1 60); do
   if [ "$attempt" = 60 ]; then echo 'Three nodes did not become healthy' >&2; exit 1; fi
   sleep 2
  done
-cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.claims (key text PRIMARY KEY, value text);" > "$work/schema.txt"
+cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1} AND tablets = {'enabled': false}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.claims (key text PRIMARY KEY, value text);" > "$work/schema.txt"
 for node in "$dallas" "$germany" "$third"; do
   for attempt in $(seq 1 30); do
     if cql "$node" 'SELECT * FROM regional_fixture.probe; SELECT * FROM regional_fixture.claims;' >/dev/null 2>&1; then break; fi

@@ -28,7 +28,10 @@ that later needs explicit ownership/fencing rules, not switching every query to 
 - Global QUORUM/SERIAL remain explicit. No configuration to weaken these has been added.
 - [`rehearse-regional-scylla.sh`](../scripts/rehearse-regional-scylla.sh) creates a disposable
   Docker network, volumes and three Scylla nodes, one per simulated datacenter. It uses a
-  synthetic NetworkTopologyStrategy keyspace with one replica per DC. No existing instance
+  synthetic NetworkTopologyStrategy keyspace with one replica per DC and tablets explicitly
+  disabled. Scylla 6.2.3's default tablet mode rejected the global LWT claim during the
+  rehearsal; vnodes are required for this version's LWT/counter support. Do not drop or
+  recreate a production keyspace to change its storage mode. No existing instance
   configuration, keyspace, keys, migration history or storage volume is read or modified.
 
 Run from the deploy checkout:
@@ -52,6 +55,16 @@ These containers share one machine: they do not measure geographical latency, in
 power/storage failure, packet loss, or production throughput. The script is a database
 substrate rehearsal, not an application certification. Its synthetic schema does not
 exercise every Strafe table, LWT, permission mutation or E2EE recovery flow.
+
+## Backend verification
+
+The database-routing foundation is equinox commit
+`8dc466789d4506876b2324b8686322ab4644b343`. Local `go build ./...`, `go vet ./...`
+and `go test ./...` passed, and opt-in read-only checks connected to an existing Scylla DC
+and rejected a nonexistent DC. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50111118734)
+and [federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50111118811)
+also passed. Use that commit or a descendant for staging; older images do not implement
+the new setting. These checks are separate from the three-DC substrate rehearsal below.
 
 ## Required application changes before regional launch
 
