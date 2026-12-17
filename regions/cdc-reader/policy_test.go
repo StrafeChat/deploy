@@ -14,6 +14,7 @@ type memoryProgress struct {
 	progress cdc.Progress
 	err      error
 	saves    int
+	saveErr  error
 }
 
 func (m *memoryProgress) GetProgress(context.Context, time.Time, string, cdc.StreamID) (cdc.Progress, error) {
@@ -21,6 +22,9 @@ func (m *memoryProgress) GetProgress(context.Context, time.Time, string, cdc.Str
 }
 func (m *memoryProgress) SaveProgress(_ context.Context, _ time.Time, _ string, _ cdc.StreamID, p cdc.Progress) error {
 	m.saves++
+	if m.saveErr != nil {
+		return m.saveErr
+	}
 	m.progress = p
 	return nil
 }
@@ -48,7 +52,7 @@ func TestRetentionFence(t *testing.T) {
 			if !tc.position.IsZero() {
 				m.progress.LastProcessedRecordTime = gocql.MinTimeUUID(tc.position)
 			}
-			p := &guardedProgress{m, tc.start, func() time.Time { return now }, 600 * time.Second, 40 * time.Second}
+			p := &guardedProgress{ProgressManagerWithStartTime: m, start: tc.start, now: func() time.Time { return now }, retention: 600 * time.Second, reserve: 40 * time.Second}
 			err := p.SaveProgress(ctx, gen, "fixture", nil, cdc.Progress{LastProcessedRecordTime: gocql.MinTimeUUID(tc.next)})
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("got %v", err)
@@ -84,5 +88,53 @@ func TestEmptyFailureVersusIntentionalStop(t *testing.T) {
 				t.Fatalf("abort=%v", called)
 			}
 		})
+	}
+}
+
+func TestPollObserverOnlyCountsLiveSourceAuthorityFailures(t *testing.T) {
+	o := &pollObserver{}
+	o.armed.Store(true)
+	stopped, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, tc := range []struct {
+		ctx       context.Context
+		statement string
+		err       error
+	}{
+		{context.Background(), "SELECT * FROM bounded_probe", &gocql.RequestErrUnavailable{}},
+		{context.Background(), "SELECT * FROM bounded_probe_scylla_cdc_log", errors.New("syntax error")},
+		{stopped, "SELECT * FROM bounded_probe_scylla_cdc_log", &gocql.RequestErrUnavailable{}},
+		{context.Background(), "SELECT * FROM bounded_probe_scylla_cdc_log", nil},
+	} {
+		o.ObserveQuery(tc.ctx, gocql.ObservedQuery{Statement: tc.statement, Err: tc.err})
+	}
+	if o.failures.Load() != 0 {
+		t.Fatal("counted a different error or cancelled worker")
+	}
+	o.ObserveQuery(context.Background(), gocql.ObservedQuery{Statement: "SELECT * FROM bounded_probe_scylla_cdc_log", Err: &gocql.RequestErrUnavailable{}})
+	if o.failures.Load() != 1 {
+		t.Fatal("missed source authority failure")
+	}
+	o.armed.Store(false)
+	o.ObserveQuery(context.Background(), gocql.ObservedQuery{Statement: "SELECT * FROM bounded_probe_scylla_cdc_log", Err: &gocql.RequestErrUnavailable{}})
+	if o.failures.Load() != 1 {
+		t.Fatal("counted a diagnostic probe")
+	}
+}
+
+func TestConfirmedProgressRequiresAcknowledgedWrite(t *testing.T) {
+	now := time.Now()
+	m := &memoryProgress{saveErr: &gocql.RequestErrWriteTimeout{}}
+	p := &guardedProgress{ProgressManagerWithStartTime: m, start: now.Add(-time.Minute), now: func() time.Time { return now }, retention: 600 * time.Second, reserve: 40 * time.Second}
+	err := p.SaveProgress(context.Background(), now.Add(-time.Hour), "fixture", nil, cdc.Progress{LastProcessedRecordTime: gocql.MinTimeUUID(now)})
+	if !availabilityError(err) || p.confirmed.Load() != 0 || p.authorityFailures.Load() != 1 {
+		t.Fatal("uncertain write was counted as acknowledged progress")
+	}
+	m.saveErr = nil
+	if err := p.SaveProgress(context.Background(), now.Add(-time.Hour), "fixture", nil, cdc.Progress{LastProcessedRecordTime: gocql.MinTimeUUID(now)}); err != nil {
+		t.Fatal(err)
+	}
+	if p.confirmed.Load() != 1 {
+		t.Fatal("successful checkpoint not counted")
 	}
 }

@@ -321,3 +321,37 @@ retention expiry, regional-loss and minority refusal phases also passed.
 This closes the one-successful-bootstrap generation-transition test; the next fault gate
 is quorum loss while polling, followed by timestamp-age/paused-writer enforcement before
 production event mapping. Production remains unchanged.
+
+
+## Live polling through quorum loss
+
+The disposable fixture now keeps its reader running after the generation/restart phase,
+acknowledges `pending-before-quorum-loss`, then asks the shell to stop Dallas and Germany.
+Both third-DC nodes remain running, but together hold only one of the three replicas per
+partition. A survivor's local system query must work while an explicit QUORUM read fails.
+The confidence delay gives the shell time to remove quorum before consuming the pending
+marker; if the marker races disruption, the fixture refuses to count this as a valid case.
+
+The test observes a real background CDC-poll or checkpoint authority failure. A fixture
+query observer counts only live source-query authority errors, excluding intentional
+cancellation, unrelated queries and later diagnostic probes. Guarded checkpoint reads and
+writes separately count authority failures. The controller stops and joins the reader if
+the library would otherwise keep retrying. Empty-window failures also fence that child
+reader; their error no longer cancels the fixture parent needed to orchestrate recovery.
+This is test-controller fencing, not implemented production consumer readiness/admission.
+
+While quorum is absent, a bounded query of the known CDC stream and guarded checkpoint
+advancement must both refuse for an availability/timeout error, not succeed or fail from
+bad query syntax. The stopped reader remains fenced for ten seconds, with no newly
+acknowledged checkpoints or pending-marker callback. The confirmed-progress counter counts
+successful checkpoint writes only; it does not assert that failed/in-flight writes left
+all replicas byte-for-byte unchanged. Timeouts remain uncertain and can have partial effects.
+No local-consistency fallback or diagnostic ONE read is used to claim authoritative state.
+
+After the shell restarts both regions and verifies an authoritative QUORUM read containing
+the pending marker, the reader is recreated from saved progress. It must recover that
+previously acknowledged marker and consume `after-quorum-recovery`, leaving eight observed
+marker callbacks and durable synthetic receipts once each. The reader's total deadline is
+eight minutes, within this fixture's ten-minute CDC retention. This short outage does not
+test retention expiry during a long partition, a paused writer, distributed ownership,
+external effects, application authorization or READY replay.

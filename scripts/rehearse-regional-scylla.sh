@@ -148,7 +148,7 @@ read_value "$germany" survived-germany
 record 'germany_return_observes_acknowledged_write'
 # The executable runs inside our third-DC container. No DB ports or operator .env.
 docker cp "$work/bounded-reader" "$third:/tmp/bounded-reader" >/dev/null
-docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_TOPOLOGY=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/bounded-reader.jsonl" 2>&1 &
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_TOPOLOGY=1 -e REGIONAL_QUORUM=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/bounded-reader.jsonl" 2>&1 &
 reader_pid=$!
 for attempt in $(seq 1 100); do
   if docker exec "$third" test -f /tmp/strafe-cdc-bootstrap-ready; then break; fi
@@ -166,12 +166,45 @@ for attempt in $(seq 1 60); do
   sleep 2
  done
 docker exec "$third" touch /tmp/strafe-cdc-bootstrap-done
+for attempt in $(seq 1 180); do
+  if docker exec "$third" test -f /tmp/strafe-cdc-quorum-ready; then break; fi
+  if ! kill -0 "$reader_pid" 2>/dev/null || [ "$attempt" = 180 ]; then
+    cat "$work/bounded-reader.jsonl"; echo 'Reader did not reach quorum barrier' >&2; exit 1
+  fi
+  sleep 2
+ done
+# The two third-DC nodes together hold only ONE replica per partition.
+docker stop -t 10 "$dallas" "$germany" >/dev/null
+cql "$third" 'SELECT data_center FROM system.local;' > "$work/quorum-survivor.txt"
+if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" > "$work/quorum-read-refused.txt" 2>&1; then
+  echo 'Survivor acknowledged a read without quorum' >&2; exit 1
+fi
+grep -Eq 'Unavailable|ReadTimeout|ReadFailure|OperationTimedOut' "$work/quorum-read-refused.txt"
+docker exec "$third" touch /tmp/strafe-cdc-quorum-down
+for attempt in $(seq 1 60); do
+  if docker exec "$third" test -f /tmp/strafe-cdc-quorum-checked; then break; fi
+  if ! kill -0 "$reader_pid" 2>/dev/null || [ "$attempt" = 60 ]; then
+    cat "$work/bounded-reader.jsonl"; echo 'Reader did not prove quorum-loss fencing' >&2; exit 1
+  fi
+  sleep 2
+ done
+docker start "$dallas" "$germany" >/dev/null
+ready "$dallas"
+ready "$germany"
+for attempt in $(seq 1 40); do
+  if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.bounded_probe WHERE key='same-partition';" > "$work/quorum-restored.txt" 2>&1; then break; fi
+  if [ "$attempt" = 40 ]; then echo 'Authoritative read did not recover' >&2; exit 1; fi
+  sleep 2
+ done
+grep -Fq 'pending-before-quorum-loss' "$work/quorum-restored.txt"
+docker exec "$third" touch /tmp/strafe-cdc-quorum-restored
 if wait "$reader_pid"; then
   cat "$work/bounded-reader.jsonl"
 else
   cat "$work/bounded-reader.jsonl"; exit 1
 fi
 record 'bounded_cdc_real_bootstrap_generation_switch_and_saved_restart'
+record 'live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker'
 
 # Restart real child processes against actual captured CDC rows. All acknowledged
 # fixture inserts are finished: the manifest is closed, not a live-stream watermark.

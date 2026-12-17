@@ -5,6 +5,7 @@ import (
 	"errors"
 	"github.com/gocql/gocql"
 	cdc "github.com/scylladb/scylla-cdc-go"
+	"sync/atomic"
 	"time"
 )
 
@@ -16,6 +17,8 @@ type guardedProgress struct {
 	start              time.Time
 	now                func() time.Time
 	retention, reserve time.Duration
+	confirmed          atomic.Uint64
+	authorityFailures  atomic.Uint64
 }
 
 func (p *guardedProgress) check(at time.Time) error {
@@ -28,6 +31,9 @@ func (p *guardedProgress) check(at time.Time) error {
 func (p *guardedProgress) GetProgress(ctx context.Context, gen time.Time, table string, stream cdc.StreamID) (cdc.Progress, error) {
 	progress, err := p.ProgressManagerWithStartTime.GetProgress(ctx, gen, table, stream)
 	if err != nil {
+		if ctx.Err() == nil && availabilityError(err) {
+			p.authorityFailures.Add(1)
+		}
 		return progress, err
 	}
 	at := progress.LastProcessedRecordTime.Time()
@@ -51,5 +57,11 @@ func (p *guardedProgress) SaveProgress(ctx context.Context, gen time.Time, table
 	if err := p.check(next.LastProcessedRecordTime.Time()); err != nil {
 		return err
 	}
-	return p.ProgressManagerWithStartTime.SaveProgress(ctx, gen, table, stream, next)
+	err = p.ProgressManagerWithStartTime.SaveProgress(ctx, gen, table, stream, next)
+	if err == nil {
+		p.confirmed.Add(1)
+	} else if ctx.Err() == nil && availabilityError(err) {
+		p.authorityFailures.Add(1)
+	}
+	return err
 }

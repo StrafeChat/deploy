@@ -82,6 +82,8 @@ func run() error {
 	cluster.Consistency = gocql.Quorum
 	cluster.SerialConsistency = gocql.Serial
 	cluster.Timeout = 5 * time.Second
+	observer := &pollObserver{}
+	cluster.QueryObserver = observer
 	cluster.PoolConfig.HostSelectionPolicy = gocql.TokenAwareHostPolicy(gocql.DCAwareRoundRobinPolicy("third"))
 	cluster.HostFilter = gocql.DataCentreHostFilter("third")
 	session, err := cluster.CreateSession()
@@ -102,20 +104,27 @@ func run() error {
 	if err := progress.SaveApplicationReadStartTime(context.Background(), start); err != nil {
 		return err
 	}
-	guarded := &guardedProgress{progress, start, time.Now, 600 * time.Second, 40 * time.Second}
+	guarded := &guardedProgress{ProgressManagerWithStartTime: progress, start: start, now: time.Now, retention: 600 * time.Second, reserve: 40 * time.Second}
 	f := &factory{session: session, seen: map[string]int{}, streams: map[string]string{}, notify: make(chan string, 32)}
 	config := &cdc.ReaderConfig{Session: session, TableNames: []string{table}, Consistency: gocql.Quorum, ProgressManager: guarded, ChangeConsumerFactory: f, Advanced: cdc.AdvancedReaderConfig{ConfidenceWindowSize: 30 * time.Second, QueryTimeWindowSize: 2 * time.Second, PostEmptyQueryDelay: 100 * time.Millisecond, PostNonEmptyQueryDelay: 100 * time.Millisecond, PostGenerationFetchDelay: time.Second}}
-	ctx, cancel := context.WithTimeout(context.Background(), 360*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 480*time.Second)
 	defer cancel()
-	f.abort = func(err error) { log.Printf("fencing fixture reader: %v", err); cancel() }
 	launch := func() (context.CancelFunc, chan error, error) {
 		reader, e := cdc.NewReader(ctx, config)
 		if e != nil {
 			return nil, nil, e
 		}
-		child, stop := context.WithCancel(ctx)
+		child, stopCause := context.WithCancelCause(ctx)
+		stop := func() { stopCause(context.Canceled) }
+		f.abort = func(err error) { log.Printf("fencing fixture reader: %v", err); stopCause(err) }
 		done := make(chan error, 1)
-		go func() { done <- reader.Run(child) }()
+		go func() {
+			runErr := reader.Run(child)
+			if cause := context.Cause(child); cause != nil && !errors.Is(cause, context.Canceled) {
+				runErr = cause
+			}
+			done <- runErr
+		}()
 		return stop, done, nil
 	}
 	write := func(marker string, at time.Time) error {
@@ -240,6 +249,37 @@ func run() error {
 		}
 		expected = append(expected, "before-bootstrap", "after-bootstrap", "after-generation-restart")
 	}
+	var quorumResult *quorumEvidence
+	if os.Getenv("REGIONAL_QUORUM") == "1" {
+		if err := write("pending-before-quorum-loss", time.Now()); err != nil {
+			return err
+		}
+		f.mu.Lock()
+		stream := f.streams["after-generation-restart"]
+		f.mu.Unlock()
+		savedGen, err := progress.GetCurrentGeneration(ctx)
+		if err != nil {
+			return err
+		}
+		quorumResult, err = quorumOutage(ctx, session, guarded, observer, f, savedGen, stream, stop, done)
+		if err != nil {
+			return err
+		}
+		stop, done, err = launch()
+		if err != nil {
+			return err
+		}
+		if err := await(map[string]bool{"pending-before-quorum-loss": true}, done); err != nil {
+			return err
+		}
+		if err := write("after-quorum-recovery", time.Now()); err != nil {
+			return err
+		}
+		if err := await(map[string]bool{"after-quorum-recovery": true}, done); err != nil {
+			return err
+		}
+		expected = append(expected, "pending-before-quorum-loss", "after-quorum-recovery")
+	}
 	if err := stopReader(stop, done); err != nil {
 		return err
 	}
@@ -262,7 +302,7 @@ func run() error {
 	if count != len(expected) {
 		return fmt.Errorf("expected %d receipts, got %d", len(expected), count)
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch; no application or WAN certification"})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
 }
 func main() {
 	if err := run(); err != nil {
