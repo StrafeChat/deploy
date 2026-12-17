@@ -110,6 +110,8 @@ canonical session authority/revalidation and the passing three-DC CDC feasibilit
 The session safeguards recover account revocation without relying on notification.
 CDC capture survived either named region being unavailable in the synthetic fixture;
 consumer checkpoints, authorization-aware replay and application delivery remain open.
+Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
+authorization concurrency. It remains disabled pending capacity and WAN tests.
 
 ## Required application changes before regional launch
 

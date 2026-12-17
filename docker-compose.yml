@@ -209,6 +209,7 @@ services:
     environment: &equinox-env
       PORT: "4000"
       STARGATE_PORT: "4001"
+      STARGATE_RECHECK_ROOMS: ${STARGATE_RECHECK_ROOMS:-false}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       SNOWFLAKE_NODE_ID: ${SNOWFLAKE_NODE_ID:-1}
       SNOWFLAKE_NODE_RANGE: ${SNOWFLAKE_NODE_RANGE:-}

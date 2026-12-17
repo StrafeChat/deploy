@@ -13,8 +13,9 @@ a second event system or certify independent regional Redis deployments.
 | Scoped grants and removals | Space/room/member repository writes, then scoped publishers | Gateway can miss a permission or membership change | Reconciliation must use existing roomPermissions/CanAccessChannel. Replay must never deliver historical content using an obsolete grant. |
 | Federation | Existing Scylla outbox, populated after the local mutation; Redis worker leases | Gap before outbox write; lease loss or paused sender can cause retries | Extend the existing outbox, preserve signed requests, deduplicate effects and audit ownership/fencing. Do not create a separate relay. |
 
-The first row is now implemented and regression-tested. The other rows are requirements,
-not completed features.
+The first row is implemented and regression-tested. Periodic room-access reconciliation
+is prepared behind an opt-in staging switch below; durable publication/replay and the
+remaining effects in the other rows are not completed features.
 
 ## Completed session authority and reconciliation
 
@@ -118,3 +119,38 @@ and [two-instance privacy tests](https://github.com/StrafeChat/equinox/actions/r
 also passed. Existing session-index/cache fault tests were observed failing before the fix.
 The no-notification WebSocket tests exercise the existing resolver contract with controlled
 credential/authority failures; they are not a full live-database regional gateway test.
+
+## Prepared room-access reconciliation
+
+Equinox `607e1e2` adds `STARGATE_RECHECK_ROOMS=true` as an **opt-in staging** setting.
+It defaults to false and is passed through compose without enabling it on production.
+During the existing periodic credential pass, it checks held room/space subscriptions with
+the same subscription authorizer used for joins. No access is inferred from cached scopes.
+A denied or inconclusive pass closes that socket so it must authenticate and obtain READY
+again. Concurrent unsubscribes and newer authoritative grants cannot be revoked by an
+older read.
+
+One five-second deadline covers credentials, permission checks and waiting for capacity.
+At most four authorization calls run per socket and 32 across one gateway process; each
+call can itself perform multiple parallel database reads. The budget multiplies with gateway
+replicas. It does not deduplicate checks across a person's sockets or batch by space.
+Large accounts, slow quorums or overload may time out and cause reconnect churn. Batch
+optimization and load/WAN measurements are launch gates, not optional tuning after launch.
+The periodic delay remains 15–30 seconds initially, then 30 seconds after a completed pass.
+This does not provide immediate revocation, an atomic READY boundary, or durable replay.
+
+Two always-active resolver/admission fixes are independent of the staging switch:
+
+- A failed or missing thread-parent metadata read fails the permission snapshot instead
+  of losing the inherited Section deny. A recovered override-reader panic also fails the
+  snapshot rather than treating an unfilled override set as authoritative.
+- READY checks canonical space membership before trusting a `spaces_by_user` locator.
+  A stale index cannot re-subscribe a removed member to the space on reconnect.
+
+Local fault tests observed both permission-snapshot failures before the fix. Reconciliation
+coverage includes denial, read errors, timeouts, recovered panics, grant/unsubscribe races,
+shared deadline and concurrency limits, default-off behavior and unrelated-socket survival.
+The two-instance fixture now runs with the staging switch enabled and includes a guarded,
+disposable-keyspace-only membership deletion, without API calls or publication. It checks
+closure, a still-valid account session, fresh READY excluding the stale space, and continued
+content delivery to another member. CI evidence is recorded after that run completes.
