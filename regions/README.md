@@ -118,6 +118,9 @@ see the event-delivery document for the deliberately limited scope. A separately
 Go experiment adds generation discovery, bounded polling, a delayed older mutation and
 restart from per-stream Scylla progress. The extended rehearsal now bootstraps a fourth node in the third DC while polling,
 requires a new active generation and stream ID, and restarts from its saved progress.
+The [live bootstrap run](https://github.com/StrafeChat/deploy/actions/runs/50171373747)
+passed with six markers consumed once and a changed stream id;
+[recorded evidence](evidence/2026-12-17-cdc-bootstrap.json) describes its limits.
 Application replay and polling through quorum loss remain unverified.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.

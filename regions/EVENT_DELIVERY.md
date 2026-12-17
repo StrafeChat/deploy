@@ -305,3 +305,19 @@ reader deadline and ten-minute log TTL bound this experiment; production late-wr
 retention/restore, ownership, authorization and READY requirements remain unchanged.
 [Scylla CDC generation changes](https://docs.scylladb.com/manual/stable/features/cdc/cdc-stream-changes.html)
 describes why node bootstrap creates a new generation and why its activation must be awaited.
+
+
+[The live bootstrap run](https://github.com/StrafeChat/deploy/actions/runs/50171373747)
+passed at deploy `873361e0ce4c6f4968085413be761a3686a1742e`, as did
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50171373750).
+Four nodes reached UN. The same partition changed from stream
+`d0386da7906dc1ce092aba04d0000f21` before bootstrap to
+`d0386da7906dc1ce0379b5acd0001321` afterward, and the post-restart marker used that new
+stream too. The new generation activated at `2026-12-17T22:22:53.762Z`. All six callbacks
+and durable receipts passed exactly once within the observed fixture run; this does not
+establish exactly-once application delivery. Earlier delayed-write, crash replay, actual
+retention expiry, regional-loss and minority refusal phases also passed.
+[Recorded evidence](evidence/2026-12-17-cdc-bootstrap.json) captures the checks and limits.
+This closes the one-successful-bootstrap generation-transition test; the next fault gate
+is quorum loss while polling, followed by timestamp-age/paused-writer enforcement before
+production event mapping. Production remains unchanged.

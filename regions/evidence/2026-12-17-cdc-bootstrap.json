@@ -1,0 +1,93 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "873361e0ce4c6f4968085413be761a3686a1742e",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50171373747",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50171373750",
+  "production_changed": false,
+  "result": {
+    "confidence_seconds": 30,
+    "consistency": "QUORUM",
+    "generation": "2026-12-17T22:19:20.838Z",
+    "result": "PASS",
+    "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch; no application or WAN certification",
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1
+    },
+    "streams": {
+      "after-bootstrap": "d0386da7906dc1ce0379b5acd0001321",
+      "after-generation-restart": "d0386da7906dc1ce0379b5acd0001321",
+      "after-restart": "d0386da7906dc1ce092aba04d0000f21",
+      "before-bootstrap": "d0386da7906dc1ce092aba04d0000f21",
+      "delayed-older": "cdbde3dba47e864b7572e413a8000541",
+      "newer": "cdbde3dba47e864b7572e413a8000541"
+    },
+    "switched_generation": "2026-12-17T22:22:53.762Z",
+    "window_seconds": 2
+  },
+  "topology": {
+    "before_nodes": {
+      "dallas": 1,
+      "germany": 1,
+      "third": 1
+    },
+    "after_nodes": {
+      "dallas": 1,
+      "germany": 1,
+      "third": 2
+    },
+    "replication_unchanged": {
+      "dallas": 1,
+      "germany": 1,
+      "third": 1
+    },
+    "normal_nodes_after_bootstrap": 4,
+    "minority_stopped": [
+      "germany",
+      "third",
+      "third-extra"
+    ]
+  },
+  "checks": [
+    "live reader consumes old marker before allowing bootstrap",
+    "real extra Scylla node becomes UN in existing third DC",
+    "new generation metadata exceeds saved pre-bootstrap generation",
+    "new marker written only after generation activation plus two seconds",
+    "live reader saves expected new generation and consumes changed stream",
+    "reader restarts from saved progress in new generation",
+    "six callbacks each once and six durable Scylla receipts",
+    "old/new marker stream ids differ; restart uses new stream"
+  ],
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "single host with logical DCs; no WAN/capacity certification",
+    "old marker drained before bootstrap; not arbitrary in-flight batch boundaries",
+    "one successful bootstrap, not failed bootstrap/decommission/repair matrix",
+    "graceful reader restart, not distributed consumer takeover",
+    "production timestamp-age/paused-writer protocol remains unresolved",
+    "polling during quorum loss remains untested",
+    "no application publishers, authorization replay or READY handshake"
+  ]
+}
