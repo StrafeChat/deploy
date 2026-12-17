@@ -2,6 +2,13 @@
 
 Date: 2026-12-17. Scope: architecture/configuration audit and read-only production checks; no infrastructure or account settings changed. The recommended phases below are proposals, not a deployment or WAN validation result.
 
+## Follow-up preparation
+
+The operator chose preparation and testing before buying regional hosts. The accepted
+full-instance target and current implementation gates are tracked in
+[regional preparation](../regions/README.md). The incremental rollout below remains a
+lower-complexity alternative; it does not satisfy independent regional availability.
+
 ## Recommendation
 
 Keep one instance and one public web origin (`https://strafe.chat`). Add Germany incrementally: regional voice capacity and identical static assets first, then a regional Stargate pilot after connection recovery and partition handling are hardened. Keep the write API, authoritative Redis and ScyllaDB together in Dallas initially. Cloudflare Load Balancing can provide the public front door; it cannot make the application's state regional.

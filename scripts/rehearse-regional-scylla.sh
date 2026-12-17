@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Disposable three-DC substrate rehearsal. Synthetic rows only; no ports are exposed,
+# no existing volumes/networks are adopted, and no instance .env or migration is read.
+set -euo pipefail
+# Existing Scylla installations can already consume the host AIO allowance. Fail
+# before creating resources; never silently change an operator's kernel settings.
+if [ -r /proc/sys/fs/aio-max-nr ] && [ -r /proc/sys/fs/aio-nr ]; then
+  free_aio=$(( $(cat /proc/sys/fs/aio-max-nr) - $(cat /proc/sys/fs/aio-nr) ))
+  if [ "$free_aio" -lt 196608 ]; then
+    echo 'Need at least 196608 free Linux AIO slots for three disposable Scylla nodes.' >&2
+    echo 'Use the Regional Scylla rehearsal workflow or provision a dedicated test host; no host settings changed.' >&2
+    exit 1
+  fi
+fi
+work=$(mktemp -d "${TMPDIR:-/tmp}/strafe-regional-XXXXXXXX")
+name=$(basename "$work")
+image=${REHEARSAL_SCYLLA_IMAGE:-scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c}
+network=""
+containers=()
+volumes=()
+cleanup() {
+  status=$?
+  if [ "$status" != 0 ]; then
+    for node in "${containers[@]}"; do docker logs --tail 35 "$node" >> "$work/failure.log" 2>&1 || true; done
+  fi
+  if ((${#containers[@]})); then docker rm -f "${containers[@]}" >/dev/null 2>&1 || true; fi
+  if ((${#volumes[@]})); then docker volume rm "${volumes[@]}" >/dev/null 2>&1 || true; fi
+  if [ -n "$network" ]; then docker network rm "$network" >/dev/null 2>&1 || true; fi
+  echo "Evidence: $work (synthetic database only; resources removed)"
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+network=$(docker network create --label strafe.regional-rehearsal="$name" "$name")
+record() { echo "$1" | tee -a "$work/passed.txt"; }
+ready() {
+  for attempt in $(seq 1 120); do
+    if docker exec "$1" cqlsh 127.0.0.1 -e 'SELECT data_center FROM system.local;' >/dev/null 2>&1; then return; fi
+    sleep 2
+  done
+  echo "Scylla readiness timed out: $1" >&2
+  return 1
+}
+cql() { docker exec "$1" cqlsh 127.0.0.1 -e "$2"; }
+start() {
+  local dc=$1 seed=${2:-} volume node
+  node="$name-$dc"
+  mkdir -p "$work/$dc"
+  printf 'dc=%s\nrack=rack1\nprefer_local=true\n' "$dc" > "$work/$dc/cassandra-rackdc.properties"
+  volume=$(docker volume create --label strafe.regional-rehearsal="$name")
+  volumes+=("$volume")
+  containers+=("$node")
+  args=(--smp 1 --memory 1G --overprovisioned 1 --developer-mode 1 --endpoint-snitch GossipingPropertyFileSnitch --rpc-address 0.0.0.0)
+  if [ -n "$seed" ]; then args+=(--seeds "$seed"); fi
+  docker run -d --name "$node" --network "$network" --label strafe.regional-rehearsal="$name" \
+    -v "$volume:/var/lib/scylla" -v "$work/$dc/cassandra-rackdc.properties:/etc/scylla/cassandra-rackdc.properties:ro" \
+    "$image" "${args[@]}" >/dev/null
+  echo "Waiting for synthetic DC $dc"
+  ready "$node"
+}
+echo "$image" > "$work/image.txt"
+start dallas
+seed=$(docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$name-dallas")
+start germany "$seed"
+start third "$seed"
+dallas="$name-dallas"; germany="$name-germany"; third="$name-third"
+# Three real data replicas, not a data-less witness. QUORUM needs any two.
+for attempt in $(seq 1 60); do
+  if docker exec "$dallas" nodetool status | tee "$work/topology.txt" | awk '$1=="UN" {n++} END {exit n!=3}'; then break; fi
+  if [ "$attempt" = 60 ]; then echo 'Three nodes did not become healthy' >&2; exit 1; fi
+  sleep 2
+ done
+cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text);" > "$work/schema.txt"
+for node in "$dallas" "$germany" "$third"; do
+  for attempt in $(seq 1 30); do
+    if cql "$node" 'SELECT * FROM regional_fixture.probe;' >/dev/null 2>&1; then break; fi
+    if [ "$attempt" = 30 ]; then exit 1; fi
+    sleep 2
+  done
+ done
+write() { cql "$1" "CONSISTENCY QUORUM; INSERT INTO regional_fixture.probe (key,value) VALUES ('opaque-fixture','$2');" >/dev/null; }
+read_value() { cql "$1" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" | grep -Fq "$2"; }
+write "$dallas" initial
+read_value "$germany" initial
+read_value "$third" initial
+record 'cross_region_quorum_read_write'
+docker stop -t 10 "$dallas" >/dev/null
+write "$germany" survived-dallas
+read_value "$third" survived-dallas
+record 'dallas_loss_survivors_read_write'
+docker start "$dallas" >/dev/null
+ready "$dallas"
+read_value "$dallas" survived-dallas
+record 'dallas_return_observes_acknowledged_write'
+docker stop -t 10 "$germany" >/dev/null
+write "$dallas" survived-germany
+read_value "$third" survived-germany
+record 'germany_loss_survivors_read_write'
+docker start "$germany" >/dev/null
+ready "$germany"
+read_value "$germany" survived-germany
+record 'germany_return_observes_acknowledged_write'
+docker stop -t 10 "$germany" "$third" >/dev/null
+# Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
+cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null
+if write "$dallas" must-not-acknowledge > "$work/minority.txt" 2>&1; then
+  echo 'Minority node acknowledged a QUORUM write' >&2; exit 1
+fi
+if ! grep -Eq 'Unavailable|WriteTimeout|WriteFailure|OperationTimedOut' "$work/minority.txt"; then
+  echo 'Minority failed for an unexpected reason; inspect minority.txt' >&2; exit 1
+fi
+record 'minority_refuses_quorum_write'
+# A timeout may leave an unacknowledged write behind; do not assert rollback/exactly-once.
+record 'PASS: substrate only; no application, Redis or WAN certification'

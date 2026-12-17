@@ -1,0 +1,117 @@
+# One instance across regions — preparation status
+
+This directory describes the regional implementation path approved for preparation and
+staging on 2026-12-17. It is **not a production-ready regional deployment**. No new hosts
+are required to run the isolated database rehearsal. See [the preceding audit](../docs/REGIONAL_HOSTING_AUDIT.md).
+
+## Target and consistency rule
+
+Dallas and Germany run API, gateway and media capacity for the same instance and public
+origin. Accounts, rooms, federation signing identity and E2EE identity remain unchanged.
+The target can continue serving acknowledged data after losing either region; it must
+refuse operations when it cannot establish authority rather than accept split-brain writes.
+
+The first correctness baseline keeps global Scylla QUORUM and SERIAL, with coordinators
+selected locally. It removes a *specific Dallas machine* from database availability once
+replication is configured, but does not remove inter-region latency from strong reads/writes.
+Fast local writes and independent operation on both sides of a network split cannot be
+promised alongside immediate globally consistent permissions and unique claims. Optimizing
+that later needs explicit ownership/fencing rules, not switching every query to LOCAL_QUORUM.
+[Scylla consistency definitions](https://docs.scylladb.com/manual/stable/cql/consistency.html).
+
+## Prepared and testable now
+
+- `SCYLLA_LOCAL_DC` selects the exact Scylla DC for API/gateway coordinators. Unknown or
+  unavailable local coordinators cause connection failure; ingress must route to another
+  healthy regional deployment. Empty preserves existing single-host behavior. This setting
+  creates no replicas and changes no schema.
+- Global QUORUM/SERIAL remain explicit. No configuration to weaken these has been added.
+- [`rehearse-regional-scylla.sh`](../scripts/rehearse-regional-scylla.sh) creates a disposable
+  Docker network, volumes and three Scylla nodes, one per simulated datacenter. It uses a
+  synthetic NetworkTopologyStrategy keyspace with one replica per DC. No existing instance
+  configuration, keyspace, keys, migration history or storage volume is read or modified.
+
+Run from the deploy checkout:
+
+```sh
+./scripts/rehearse-regional-scylla.sh
+```
+
+A dedicated Linux test host needs at least 196608 free AIO slots. The script checks
+this without changing host settings; the manual GitHub workflow configures its own
+disposable runner. A failed preflight is not a cluster correctness result.
+
+Allow roughly 3 GiB for the Scylla processes plus host/Docker overhead. The image is pinned;
+`REHEARSAL_SCYLLA_IMAGE` can explicitly select another version for compatibility testing.
+All created containers, volumes and the network are removed on exit. Evidence remains in
+an isolated temporary directory printed at completion. Tests cover cross-DC reads/writes,
+Dallas loss, Germany loss, returning-node reads and refusing a write without quorum. A
+write timeout is uncertain, not a promise that the mutation was rolled back.
+
+These containers share one machine: they do not measure geographical latency, independent
+power/storage failure, packet loss, or production throughput. The script is a database
+substrate rehearsal, not an application certification. Its synthetic schema does not
+exercise every Strafe table, LWT, permission mutation or E2EE recovery flow.
+
+## Required application changes before regional launch
+
+Prefer extending existing Scylla-backed repositories and the gateway publishing interface;
+Redis must become regional acceleration/transport rather than the only durable authority.
+The following are design requirements, not features already implemented:
+
+| Existing Redis responsibility | Required replacement / behavior |
+|---|---|
+| ID reservations and writer ownership | Audited durable Scylla CAS/high-water authority with global serial claims and fencing. Prove uniqueness through crash, retries, paused processes and restore before retiring the existing allocator. |
+| Sessions, bans and authorization caching | Authoritative replicated records; bounded invalidation/revalidation tied to durable revisions. Regional cache misses or uncertainty fail closed. A revoked session must not remain valid on another region's cached view. |
+| Gateway event transport | Durable publication and per-consumer checkpoints/replay. Existing `PublishToRoom`, `PublishToSpaceChannel`, `PublishToUserIn` and scoped grants remain the caller interface. Redis may wake consumers, but losing Pub/Sub cannot lose state/revocations. Audit atomic recording or reconciliation with the originating mutation; two independent writes are not an atomic outbox. |
+| Presence, activity, rate limits and connection caps | Define cross-region ownership and counters, bounded staleness for cosmetic presence, and globally enforced security limits. Separate cosmetic state from authorization. |
+| Periodic jobs, federation outbox leases and nonces | Durable ownership with fencing and idempotent effects. Replay/nonces and expired leases cannot silently become region-local. |
+| Voice routing | Regional placement at server-side room creation; shared assignment for all members; replicated routing authority and regional recovery. Preserve the existing LiveKit permission enforcement and all client E2EE/key rotation. |
+| Uploads / attachments | Replicated authoritative object storage with tested failure semantics, retention/deletion and backups. A remote filesystem mirror alone is not sufficient; compatible S3 storage is supported, but one S3 endpoint may itself remain a single-region dependency. |
+
+All application state read during a request must be classified. Audit remaining Redis
+consumers, OAuth/SSO single-use state, WebAuthn challenges, 2FA step-up, push queues, session
+revocation, room grants and permission removals. No global-to-local consistency rewrite or
+new coordination dependency is approved implicitly by this preparation.
+
+## Host topology to validate before purchase
+
+The rehearsal uses three **full data replicas** in distinct logical DCs, not two data hosts
+plus a data-less witness. With RF 1 in each DC and global QUORUM, any two of three replicas
+can answer; a lone replica refuses authoritative writes. This is the smallest demonstration
+of losing either named region while retaining a majority. It has no within-region host
+redundancy. Production sizing and additional replicas need workload and fault-domain tests.
+
+With only one Dallas and one Germany replica, QUORUM requires both; that layout cannot
+provide the automatic independent-region survival being requested. More replicas split
+only between those two regions still require a carefully designed ownership/consistency
+policy; a small third *coordination-only* host does not count as Scylla data quorum.
+
+Do not buy a tiny witness expecting it to hold the third database replica. Choose a third
+failure location and storage budget only after measuring the staging footprint. No hosts,
+paid Cloudflare features or storage were purchased here.
+
+## Launch gates and rollout
+
+1. Finish and test each authority/replay change above; add dependency-aware readiness and
+   fencing for gateways whose control/event view is uncertain.
+2. Rehearse actual Strafe schema/data on an isolated clone, without replaying destructive
+   migrations or replacing the production keyspace. Prove username/invite single-use
+   claims, roles, kicks, bans, session revocations and private-room visibility under faults.
+3. Test persisted messages, retry idempotence, event ordering/gaps, media reconnect and
+   encrypted history/key recovery from web, desktop and mobile.
+4. Test partition and crash matrices: lose Dallas, Germany, third region, majority/minority
+   split, delayed/duplicated events, paused writer, full disk, restore and rolling versions.
+   Fail closed when authority is unavailable. Do not claim exactly-once effects from leases.
+5. Validate replicated object availability/deletion and mixed-region E2EE calls. Use real
+   independent machines to measure WAN p95/p99; local container timings cannot substitute.
+6. Confirm host/storage costs and access; add encrypted private links and origin protection.
+   Preserve `strafe.chat` and compatibility endpoints. Add weighted ingress, then geography,
+   with Cloudflare health checks compatible with Origin CA and Authenticated Origin Pulls.
+7. Cut over a small cohort only after every gate passes. Return new traffic to the healthy
+   region on failure, drain sockets/calls and rebuild state after reconnect. Never delete
+   keys or reset Redis clocks as a rollback action.
+
+Production remains on the existing topology until those gates are met. The first code
+change and database rehearsal are intentionally insufficient to advertise full regional
+availability.

@@ -169,6 +169,7 @@ services:
     environment:
       SCYLLA_HOSTS: scylla
       SCYLLA_KEYSPACE: strafechat
+      SCYLLA_LOCAL_DC: ${SCYLLA_LOCAL_DC:-}
       # The migration tool loads the same config as the API and gateway, so it refuses to
       # start without this too, even though it never touches 2FA data itself.
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?not set - run ./setup.sh, or cp .env.example .env and fill it in}
@@ -214,6 +215,7 @@ services:
       SNOWFLAKE_NODE_RANGE: ${SNOWFLAKE_NODE_RANGE:-}
       SCYLLA_HOSTS: scylla
       SCYLLA_KEYSPACE: strafechat
+      SCYLLA_LOCAL_DC: ${SCYLLA_LOCAL_DC:-}
       # Wraps every user's TOTP secret at rest; required, see .env.example.
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:?not set - run ./setup.sh, or cp .env.example .env and fill it in}
       # Passkeys are bound to the exact origin they were created on, so this is where the

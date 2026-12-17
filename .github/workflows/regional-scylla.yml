@@ -1,0 +1,26 @@
+name: Regional Scylla rehearsal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Allow AIO on this disposable runner
+        run: sudo sysctl -w fs.aio-max-nr=1048576
+      - name: Rehearse synthetic three-datacenter quorum and node loss
+        shell: bash
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: ./scripts/rehearse-regional-scylla.sh | tee regional-rehearsal.log
+      - name: Save synthetic rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regional-scylla-evidence
+          path: |
+            regional-rehearsal.log
+            ${{ runner.temp }}/strafe-regional-*/**
