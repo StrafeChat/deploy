@@ -1,0 +1,77 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "0116bd9ba892df9f66ffa36ed0b3fc475f287ad6",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50170117767",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50170118784",
+  "production_changed": false,
+  "result": {
+    "confidence_seconds": 30,
+    "consistency": "QUORUM",
+    "generation": "2026-12-17T22:13:13.389Z",
+    "result": "PASS",
+    "scope": "single-generation discovery, bounded polling, delayed timestamp and persisted restart; no topology switch or application delivery certification",
+    "seen": {
+      "after-restart": 1,
+      "delayed-older": 1,
+      "newer": 1
+    },
+    "window_seconds": 2
+  },
+  "dependency": {
+    "cdc_commit": "0b528195ae189f16635d556f645588e7e9fedf78",
+    "gocql_replacement": "github.com/scylladb/gocql v1.20.0"
+  },
+  "reader_progress_and_receipts_consistency": "QUORUM",
+  "coordinator_dc": "third",
+  "log_retention_seconds": 600,
+  "progress_retention_reserve_seconds": 40,
+  "delayed_write": {
+    "same_partition": true,
+    "arrival_delay_seconds": 3,
+    "timestamp_before_newer_seconds": 1
+  },
+  "policy_tests": [
+    "expired progress cannot advance after empty scan",
+    "missing progress with expired bootstrap refuses",
+    "future progress refuses",
+    "authoritative read error refuses",
+    "backwards progress refuses",
+    "current progress advances",
+    "intentional cancellation allows reader restart",
+    "uncertain empty-window error fences fixture"
+  ],
+  "first_attempt": {
+    "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50169298921",
+    "failure": "intentional child-reader cancellation incorrectly cancelled fixture parent during empty-window checkpoint",
+    "fix": "fence empty-window failure only while its reader context is active; local cancellation regression tests added"
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_generation_discovery_delayed_write_and_saved_restart",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limitations": [
+    "single-host synthetic three-DC fixture",
+    "reader recreation is graceful, not a process kill",
+    "no asserted topology-driven generation transition",
+    "confidence window covers only controlled timestamps and clocks",
+    "backend client timestamps can arrive late after a paused process; production policy unresolved",
+    "fixed test retention, not live-schema/restore retention verification",
+    "no distributed consumer ownership, application event mapping, authorization or READY replay",
+    "no production deployment or WAN/capacity certification"
+  ]
+}

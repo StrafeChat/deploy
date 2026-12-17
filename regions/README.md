@@ -44,6 +44,9 @@ A dedicated Linux test host needs at least 196608 free AIO slots. The script che
 this without changing host settings; the manual GitHub workflow configures its own
 disposable runner. A failed preflight is not a cluster correctness result.
 
+The rehearsal requires an x86-64 Linux host, Docker, Python 3 and Go 1.27.5 or newer.
+The manual workflow installs its pinned Go toolchain. The separate CDC reader module
+is compiled for Linux amd64 and copied only into the disposable third-DC container.
 Allow roughly 3 GiB for the Scylla processes plus host/Docker overhead. The image is pinned;
 `REHEARSAL_SCYLLA_IMAGE` can explicitly select another version for compatibility testing.
 All created containers, volumes and the network are removed on exit. Evidence remains in
@@ -111,7 +114,10 @@ The session safeguards recover account revocation without relying on notificatio
 CDC capture survived either named region being unavailable in the synthetic fixture;
 production consumer checkpoints, authorization-aware replay and application delivery remain open.
 The rehearsal now also tests closed-manifest process-crash replay and known-history expiry;
-see the event-delivery document for the deliberately limited scope.
+see the event-delivery document for the deliberately limited scope. A separately pinned
+Go experiment adds generation discovery, bounded polling, a delayed older mutation and
+restart from per-stream Scylla progress. Actual topology-driven generation switching and
+application replay remain unverified.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 

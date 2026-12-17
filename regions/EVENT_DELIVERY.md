@@ -252,3 +252,28 @@ documents confidence-window assumptions and retention clipping; the guard here r
 expired progress instead of treating clipped history as successfully replayed.
 Actual generation switching during node bootstrap/decommission, independent consumer
 ownership, quorum loss during polling, authorization and the READY boundary remain gates.
+
+
+Timestamp audit at backend `5d6944960ccc05048f63ff0e5ba6dda90a3d87af`: searching Go/CQL
+sources found no `USING TIMESTAMP`, `USING TIMEOUT` or `WithTimestamp` overrides. This does
+**not** establish a late-write bound. The pinned backend Scylla gocql v1.15.3 enables
+`DefaultTimestamp` by default; the database connection sets a five-second client timeout
+and two backoff retries. Driver timeouts do not prevent a paused process from later
+submitting an older client timestamp. Production CDC advancement therefore still needs an
+enforced timestamp-age protocol or independent reconciliation for those writes. Merely
+choosing a larger confidence window is insufficient for an arbitrarily paused writer.
+Changing timestamps on existing repositories also changes retry/LWW behavior and is not
+silently included in this experiment.
+
+
+[The corrected bounded-reader run](https://github.com/StrafeChat/deploy/actions/runs/50170117767)
+passed at deploy `0116bd9ba892df9f66ffa36ed0b3fc475f287ad6`: each of the newer,
+delayed-older and after-restart markers was consumed once, three durable receipts remained,
+and saved generation/stream progress was reused. Earlier substrate, region-loss, crash and
+actual expiry checks passed in the same run. [Configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50170118784)
+also passed. [Recorded evidence](evidence/2026-12-17-bounded-cdc.json) includes the initial
+shutdown failure and its correction: normal child-reader cancellation must not cancel the
+parent fixture and suppress the restart phase. Regression tests cover both intentional
+stop and real uncertainty. Actual topology-driven generation switching, polling through
+quorum loss and the production late-writer policy remain next gates. No production setting,
+user table, migration or application publisher changed.
