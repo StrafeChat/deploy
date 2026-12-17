@@ -1,0 +1,85 @@
+{
+  "date": "2026-12-17",
+  "scope": "Synthetic three-DC Scylla substrate plus CDC capture. Not application delivery, checkpoint, Redis or WAN certification.",
+  "run": "https://github.com/StrafeChat/deploy/actions/runs/50117736013",
+  "deploy_commit": "9cd92190de37dcbd9dc4d4140c5f2085230bcc79",
+  "image": "scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c",
+  "replication": {
+    "strategy": "NetworkTopologyStrategy",
+    "dallas": 1,
+    "germany": 1,
+    "third": 1,
+    "tablets": false
+  },
+  "consistency": {
+    "base_writes": "QUORUM",
+    "cdc_reads": "QUORUM",
+    "claims": "SERIAL"
+  },
+  "cdc": {
+    "table": "regional_fixture.delivery_probe",
+    "log_ttl_seconds": 600,
+    "reads": {
+      "captured-before-reader": [
+        {
+          "cdc$stream_id": "0x5be82831ddb0a684644505d5b8000da1",
+          "cdc$time": "dc51b57e-fa41-11f1-5cd5-d71b8f50d6e5",
+          "cdc$batch_seq_no": 0,
+          "cdc$deleted_value": null,
+          "cdc$end_of_batch": true,
+          "cdc$operation": 2,
+          "cdc$ttl": null,
+          "key": "captured-before-reader",
+          "value": "captured-before-reader"
+        }
+      ],
+      "captured-with-dallas-down": [
+        {
+          "cdc$stream_id": "0x3327be851ffde668f98f805744000b11",
+          "cdc$time": "df8f45a8-fa41-11f1-249b-50f50e73a716",
+          "cdc$batch_seq_no": 0,
+          "cdc$deleted_value": null,
+          "cdc$end_of_batch": true,
+          "cdc$operation": 2,
+          "cdc$ttl": null,
+          "key": "captured-with-dallas-down",
+          "value": "captured-with-dallas-down"
+        }
+      ],
+      "captured-with-germany-down": [
+        {
+          "cdc$stream_id": "0xc793e131dcfcbcd44ec7727d60000491",
+          "cdc$time": "e55f5c34-fa41-11f1-3ab9-7f2300fa4ecd",
+          "cdc$batch_seq_no": 0,
+          "cdc$deleted_value": null,
+          "cdc$end_of_batch": true,
+          "cdc$operation": 2,
+          "cdc$ttl": null,
+          "key": "captured-with-germany-down",
+          "value": "captured-with-germany-down"
+        }
+      ]
+    }
+  },
+  "passed": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "minority_refuses_quorum_write",
+    "PASS: substrate and CDC capture only; no application, checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "Single CI machine; no geographical latency or independent host failure domains",
+    "Tiny synthetic CDC log scans; no production stream reader or checkpoint implementation",
+    "No application schema, messages or E2EE keys",
+    "Failed or uncertain writes require separate reconciliation",
+    "Retention gaps, CDC generation changes and authorization before replay remain untested",
+    "No production changes"
+  ]
+}

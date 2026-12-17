@@ -105,3 +105,16 @@ auth checks, or the READY handshake. It is a candidate for database-owned captur
 selected production event transport. CDC duplicates changed columns for its retention period;
 enabling it on real tables requires a privacy/retention and capacity audit first.
 No extra database, Kafka service or application package has been added.
+
+The [three-DC CDC run](https://github.com/StrafeChat/deploy/actions/runs/50117736013) passed
+on 2026-12-17 using the pinned Scylla 6.2.3 image. [Recorded evidence](evidence/2026-12-17-cdc.json)
+contains the captured rows and all passed phases. The earlier quorum/SERIAL/minority tests
+also passed in this run. It does not certify a production CDC reader or safe checkpoints.
+
+The session implementation is equinox `6d161d3baf5bc539c0bc300c8f51d54c86c1987a`,
+pushed to `dev`. Local race tests, build and vet passed, together with tests against a
+real Scylla using isolated keyspaces. [Backend CI and database integration](https://github.com/StrafeChat/equinox/actions/runs/50117581660)
+and [two-instance privacy tests](https://github.com/StrafeChat/equinox/actions/runs/50117581613)
+also passed. Existing session-index/cache fault tests were observed failing before the fix.
+The no-notification WebSocket tests exercise the existing resolver contract with controlled
+credential/authority failures; they are not a full live-database regional gateway test.

@@ -103,6 +103,14 @@ acknowledged data through the recovered coordinator; they do not prove every loc
 has fully converged. The first two attempts exposed harness startup configuration and
 Scylla tablet/LWT compatibility issues; those were corrected before this passing run.
 
+## Durable delivery preparation
+
+[The event delivery implementation sequence](EVENT_DELIVERY.md) records the write audit,
+canonical session authority/revalidation and the passing three-DC CDC feasibility test.
+The session safeguards recover account revocation without relying on notification.
+CDC capture survived either named region being unavailable in the synthetic fixture;
+consumer checkpoints, authorization-aware replay and application delivery remain open.
+
 ## Required application changes before regional launch
 
 Prefer extending existing Scylla-backed repositories and the gateway publishing interface;
