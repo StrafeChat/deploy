@@ -1,0 +1,18 @@
+# Only the strafe.chat operator enables this file. All paths are relative to the deploy root.
+services:
+  caddy:
+    volumes:
+      - ./instances/strafe.chat/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./instances/strafe.chat/site:/srv/landing:ro
+  web:
+    environment:
+      STRAFE_API_URL: https://strafe.chat/api
+      STRAFE_STARGATE_URL: wss://strafe.chat/gateway/events
+      STRAFE_CDN_URL: https://strafe.chat/cdn
+  equinox-api:
+    environment:
+      WEB_URL: https://strafe.chat
+      CORS_ORIGINS: https://app.strafe.chat,https://strafe.chat,${EXTRA_WEB_ORIGINS:-}
+  equinox-stargate:
+    environment:
+      STARGATE_ALLOWED_ORIGINS: https://app.strafe.chat,https://strafe.chat,${EXTRA_WEB_ORIGINS:-}
