@@ -414,3 +414,23 @@ bounded aggregate load, jitter/backoff and measured capacity. The guarded reposi
 reads authority before each actual save and rejects expired/uncertain progress; coalescing
 is not a new authorization or retention proof. Paused-writer/timestamp-age safety remains
 a separate correctness gate before application replay.
+
+
+[The coalescing rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50176395349)
+passed at deploy `d5f3ae5677c652f96973f54384be0cfc3ab550eb`, as did
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50176398284).
+It observed 1,854,251 empty callbacks: 1,814,830 were coalesced and 39,421 saved progress.
+All eight handled markers checkpointed immediately; 39,429 acknowledged per-stream writes
+matched that accounting. There were 4,864 consumer instances across generations/restarts.
+These are counts from this fixture run, not a normalized throughput comparison with the
+prior run or a production capacity estimate. The polling intervals were unchanged.
+
+All eight marker callbacks and synthetic receipts occurred once, with a real bootstrap
+stream change, saved-progress restarts, quorum-loss refusal/recovery, ten-second fencing,
+crash replay and actual retention-expiry checks passing. Race tests/vet passed locally and
+on the rehearsal runner. [Evidence](evidence/2026-12-17-cdc-checkpoint-coalescing.json)
+records the observed red/green feedback loop and scope. The root cause was unconditional
+persistence of every empty callback; per-consumer coalescing addresses that amplification.
+No debug-only logs, local dependency fork or production setting was added. Source polling,
+aggregate checkpoint budgets and backoff/jitter still require capacity work. Paused-writer
+safety remains the next correctness gate; production remains unchanged.

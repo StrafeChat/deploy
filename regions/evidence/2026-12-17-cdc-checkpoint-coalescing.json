@@ -1,0 +1,98 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "d5f3ae5677c652f96973f54384be0cfc3ab550eb",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50176395349",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50176398284",
+  "production_changed": false,
+  "result": {
+    "checkpointing": {
+      "confirmed_total": 39429,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1854251,
+      "empty_coalesced": 1814830,
+      "empty_interval_seconds": 5,
+      "empty_saved": 39421,
+      "handled_saved": 8
+    },
+    "confidence_seconds": 30,
+    "consistency": "QUORUM",
+    "generation": "2026-12-17T22:47:38.466Z",
+    "quorum_loss": {
+      "reader_poll_authority_failures": 5912,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 31236,
+      "confirmed_checkpoints_after_fenced_interval": 31236,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "result": "PASS",
+    "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification",
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "streams": {
+      "after-bootstrap": "d00613edbdf5a3d6d8f93ec5000012e1",
+      "after-generation-restart": "d00613edbdf5a3d6d8f93ec5000012e1",
+      "after-quorum-recovery": "d00613edbdf5a3d6d8f93ec5000012e1",
+      "after-restart": "d00613edbdf5a3d67d2ee0c5e0000e21",
+      "before-bootstrap": "d00613edbdf5a3d67d2ee0c5e0000e21",
+      "delayed-older": "d00613edbdf5a3d6bd2750883c000471",
+      "newer": "d00613edbdf5a3d6bd2750883c000471",
+      "pending-before-quorum-loss": "d00613edbdf5a3d6d8f93ec5000012e1"
+    },
+    "switched_generation": "2026-12-17T22:51:13.686Z",
+    "window_seconds": 2
+  },
+  "diagnosis": {
+    "loop": "cd regions/cdc-reader && go test -run TestEmptyWindowBurstCoalesces -count=1 ./...",
+    "observed_before_fix": "100 empty callbacks caused 100 durable checkpoint writes; want 1",
+    "observed_after_fix": "PASS: burst coalesces to one write",
+    "confirmed_cause": "consumer persisted every empty callback unconditionally; polling interval and stream/restart count amplified it",
+    "polling_intervals_changed": false
+  },
+  "regression_checks": [
+    "100-callback burst coalesces",
+    "handled change checkpoints immediately inside suppression interval",
+    "due empty checkpoint persists latest watermark",
+    "duplicate watermark does not write again",
+    "failed save fences and does not start suppression timer",
+    "recreated consumer does not invent unflushed progress",
+    "full race tests and vet passed"
+  ],
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "synthetic single-host fixture, not production throughput certification",
+    "five-second empty suppression is per consumer instance, not a global rate/concurrency budget",
+    "unsaved empty windows may be scanned again after restart; known changes checkpoint immediately",
+    "source polling and discovery traffic are unchanged",
+    "aggregate load, backoff and jitter remain production capacity gates",
+    "paused-writer/timestamp policy, long outages, distributed ownership, application authorization and READY remain open"
+  ]
+}

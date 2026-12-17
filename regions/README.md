@@ -125,8 +125,11 @@ The [quorum-loss run](https://github.com/StrafeChat/deploy/actions/runs/50173581
 also passed: failed source polls, refused guarded progress, ten seconds fenced with no new
 acknowledged checkpoints, then recovery of a pending acknowledged marker. See
 [quorum evidence](evidence/2026-12-17-cdc-quorum.json). This is test-controller fencing;
-production consumer readiness and application replay remain unimplemented. The very high
-checkpoint count also requires coalescing/backoff and capacity work before production.
+production consumer readiness and application replay remain unimplemented. The checkpoint write amplification has an
+[isolated coalescing fix](evidence/2026-12-17-cdc-checkpoint-coalescing.json), verified with
+unchanged polling intervals and the full failure rehearsal. Aggregate checkpoint budgets,
+source polling/backoff and measured capacity remain production gates; paused-writer safety
+and application replay are still open.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 
