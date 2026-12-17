@@ -1,0 +1,107 @@
+# Regional event delivery: implementation sequence
+
+Status: preparation and isolated tests, 2026-12-17. Production is unchanged. This extends
+Stargate's existing scoped publishers and authoritative repositories; it does not introduce
+a second event system or certify independent regional Redis deployments.
+
+## What the write audit found
+
+| Flow | Existing durable write | Notification gap | Required behavior |
+|---|---|---|---|
+| Session revocation | `auth/session_repo.go`: by-user row, then token index | Process can stop before updating the index, clearing Redis, publishing SESSION_REVOKED or invoking the push hook | Canonical by-user state must dominate token indexes/caches. Connected sockets periodically revalidate. Push-hook recovery remains separate work. |
+| Message creation | `messages/service.go`: repo.Create, then room/read/mention state, pushes, gateway publication, federation and bridges | A message can exist without any of those later effects | Persist a delivery intent with the message; reconcile dependent effects idempotently. A later independent journal INSERT is insufficient. |
+| Scoped grants and removals | Space/room/member repository writes, then scoped publishers | Gateway can miss a permission or membership change | Reconciliation must use existing roomPermissions/CanAccessChannel. Replay must never deliver historical content using an obsolete grant. |
+| Federation | Existing Scylla outbox, populated after the local mutation; Redis worker leases | Gap before outbox write; lease loss or paused sender can cause retries | Extend the existing outbox, preserve signed requests, deduplicate effects and audit ownership/fencing. Do not create a separate relay. |
+
+The first row is now implemented and regression-tested. The other rows are requirements,
+not completed features.
+
+## Completed session authority and reconciliation
+
+A token lookup uses the token index or Redis only to locate `(user_id, session_id)`. It
+then reads `sessions_by_user` from Scylla and verifies both ids and the token hash. Missing,
+replaced or revoked canonical rows cannot be authorized by a stale index/cache. Failed
+canonical reads have no cache fallback. A revoke known to either row stays revoked.
+
+This works with the current write order: the canonical row is revoked first. It deliberately
+does not claim an atomic transaction across the two index partitions. Existing old backend
+processes must be upgraded too: they can still trust stale data. Session renewal reads the
+canonical expiry; cached old expiry cannot overwrite it at lookup.
+
+Gateways revalidate established credentials even without a realtime notification. The first
+check is spread over 15–30 seconds; subsequent checks wait 30 seconds after completion,
+with a five-second timeout per check. Invalid credentials, changed identity, read failure,
+timeout or a recovered worker panic close that socket. The existing person/bot resolvers
+remain responsible for session expiry/revocation, bot token validity and bot/owner bans.
+This is periodic enforcement, subject to scheduling, in-flight reads and database deadlines;
+it is not instantaneous revocation or a room-permission revalidation protocol.
+
+Each live socket adds periodic authoritative reads (normally token index plus canonical
+session, and account lookup; bots use their existing token/ban lookups). API cache hits now
+also require one canonical Scylla read. Measure regional load and WAN latency before rollout;
+these correctness tests are not a capacity benchmark. No new token, payload, identity or
+message-content storage is introduced. Only a hash already used for gateway authentication
+is retained in connection memory until that connection closes; it is never logged.
+
+## Durable publication contract still to implement
+
+1. Persist mutation and recoverable delivery intent through the repository that owns the
+   write. Cover normal requests, webhook/bridge posts, federation imports, system messages,
+   edits and deletes. Inventory LWT and counter paths separately rather than wrapping every
+   publisher after the fact. Keep `PublishToRoom`, `PublishToSpaceChannel`, `PublishToUserIn`
+   and scoped grants as the publishing interface.
+2. Keep journal data minimal: prefer references to existing durable state and revisions,
+   not an indefinite second copy of message content. Define finite retention, deletion and
+   encrypted-payload handling before adding schema. Never persist plaintext for an E2EE room.
+3. Choose discoverable, bounded partitions and safe cursor advancement. An ID allocated
+   before commit is not a commit watermark: a delayed writer can arrive below a cursor.
+   A cursor cannot skip missing, expired, partially visible or late-written intents.
+4. Respect Scylla's transaction limits. A multi-partition logged batch provides eventual
+   all-or-none completion, **not cross-partition isolation**. A conditional batch requires
+   one table and partition. A timeout can leave an uncertain outcome; reconcile before retry.
+   The current message partition and global journal partition cannot simply be placed in
+   one conditional batch. [Scylla batch semantics](https://docs.scylladb.com/manual/master/cql/dml/batch.html),
+   [conditional batch constraints](https://gocql-driver.docs.scylladb.com/stable/statements/lightweight-transactions.html).
+5. Poll durable state without requiring a Redis notification. Redis can wake consumers;
+   losing it must not strand an intent. Checkpoint only after the intended effect is handled.
+   Assume retries and duplicates; define stable event ids and client/effect deduplication.
+6. Read current authorization before replaying content or grants. Preserve scopes and
+   private-room viewer rules on local and federated paths. Fence a consumer when its control
+   state is uncertain. Expired cursors require a fresh authoritative snapshot, not silent skips.
+7. Define the READY snapshot/cursor/subscription handshake. A successful READY alone is
+   not an atomic snapshot boundary. Do not replay old grants or deleted messages blindly.
+8. Reconcile after the originating request has died, not only while it is alive. Include
+   idempotent room last-message/read state and notification effects; counters and external
+   push delivery cannot be called exactly once merely because a lease was held.
+
+## Fault gates
+
+Completed: canonical row changes with a deliberately stale token index; stale Redis hits;
+canonical read failure; healthy gateway rechecks; revoked credentials with no notification;
+changed identity; person/bot authority errors, timeouts and recovered panics. Database tests
+create and remove only their own temporary keyspace. No production migrations are replayed.
+
+Before durable delivery ships: kill immediately after mutation, after intent persistence,
+during publication and before checkpoint; delay an earlier writer beyond a later cursor;
+lose a wakeup; expire retention; lose quorum; change room access before replay; delete/edit
+before delayed delivery; pause a lease holder; retry pushes/counters; reconnect through READY.
+Verify web, desktop and mobile behavior on duplicates and ordering. Then repeat with the
+actual schema on the three-DC fixture and independent hosts for WAN/capacity measurements.
+
+## CDC feasibility experiment
+
+The synthetic three-DC rehearsal now includes a separate `delivery_probe` table with CDC
+and a 600-second log retention. It writes through one region, reads the captured change
+through another, then repeats with Dallas and Germany individually unavailable. Reads and
+writes both use global QUORUM. Scylla documents synchronous CDC capture at the base write's
+consistency level and requires overlapping read consistency; see
+[CDC consistency](https://docs.scylladb.com/manual/stable/features/cdc/cdc-consistency.html).
+Failed/unacknowledged writes can have divergent base/log visibility, so CDC alone is not a
+complete recovery protocol. Topology transitions, repair and retries still need testing.
+
+This experiment scans only a tiny synthetic log. It does not implement stream generation
+tracking, safe time windows, durable consumer checkpoints, TTL-gap detection, event mapping,
+auth checks, or the READY handshake. It is a candidate for database-owned capture, not a
+selected production event transport. CDC duplicates changed columns for its retention period;
+enabling it on real tables requires a privacy/retention and capacity audit first.
+No extra database, Kafka service or application package has been added.

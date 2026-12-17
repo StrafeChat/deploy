@@ -78,7 +78,7 @@ for attempt in $(seq 1 60); do
   if [ "$attempt" = 60 ]; then echo 'Three nodes did not become healthy' >&2; exit 1; fi
   sleep 2
  done
-cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1} AND tablets = {'enabled': false}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.claims (key text PRIMARY KEY, value text);" > "$work/schema.txt"
+cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1} AND tablets = {'enabled': false}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.claims (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.delivery_probe (key text PRIMARY KEY, value text) WITH cdc = {'enabled':true,'ttl':600};" > "$work/schema.txt"
 for node in "$dallas" "$germany" "$third"; do
   for attempt in $(seq 1 30); do
     if cql "$node" 'SELECT * FROM regional_fixture.probe; SELECT * FROM regional_fixture.claims;' >/dev/null 2>&1; then break; fi
@@ -102,10 +102,27 @@ write "$dallas" initial
 read_value "$germany" initial
 read_value "$third" initial
 record 'cross_region_quorum_read_write'
+# CDC feasibility only: a lagging reader finds database-captured changes without an
+# application publish. This intentionally scans a tiny synthetic log, not a proposed
+# production consumer or cursor algorithm. QUORUM log reads overlap QUORUM writes.
+cdc_write() { cql "$1" "CONSISTENCY QUORUM; INSERT INTO regional_fixture.delivery_probe (key,value) VALUES ('$2','$2');" > "$work/cdc-write-$2.txt"; }
+cdc_read() {
+  local node=$1 marker=$2
+  cql "$node" 'CONSISTENCY QUORUM; SELECT JSON * FROM regional_fixture.delivery_probe_scylla_cdc_log;' > "$work/cdc-read-$marker.txt"
+  grep -Fq "\"value\": \"$marker\"" "$work/cdc-read-$marker.txt"
+}
+cdc_write "$dallas" captured-before-reader
+cdc_read "$germany" captured-before-reader
+record 'cdc_change_captured_without_application_publish'
 docker stop -t 10 "$dallas" >/dev/null
 write "$germany" survived-dallas
 read_value "$third" survived-dallas
 record 'dallas_loss_survivors_read_write'
+# The producing coordinator is gone before the lagging reader asks for its change.
+cdc_read "$third" captured-before-reader
+cdc_write "$germany" captured-with-dallas-down
+cdc_read "$third" captured-with-dallas-down
+record 'cdc_acknowledged_changes_readable_without_dallas'
 docker start "$dallas" >/dev/null
 ready "$dallas"
 read_value "$dallas" survived-dallas
@@ -114,6 +131,9 @@ docker stop -t 10 "$germany" >/dev/null
 write "$dallas" survived-germany
 read_value "$third" survived-germany
 record 'germany_loss_survivors_read_write'
+cdc_write "$dallas" captured-with-germany-down
+cdc_read "$third" captured-with-germany-down
+record 'cdc_acknowledged_changes_readable_without_germany'
 docker start "$germany" >/dev/null
 ready "$germany"
 read_value "$germany" survived-germany
@@ -129,4 +149,4 @@ if ! grep -Eq 'Unavailable|WriteTimeout|WriteFailure|OperationTimedOut' "$work/m
 fi
 record 'minority_refuses_quorum_write'
 # A timeout may leave an unacknowledged write behind; do not assert rollback/exactly-once.
-record 'PASS: substrate only; no application, Redis or WAN certification'
+record 'PASS: substrate and CDC capture only; no application, checkpoint, Redis or WAN certification'
