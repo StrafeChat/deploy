@@ -227,8 +227,11 @@ services:
       # also trust Cloudflare's ranges so the real client IP survives the extra hop -
       # set TRUSTED_PROXIES in .env to "private,<Cloudflare ranges>" (see README).
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-private}
-      CORS_ORIGINS: https://${DOMAIN}
-      STARGATE_ALLOWED_ORIGINS: https://${DOMAIN}
+      # The instance's own domain, plus any origin the web client is also hosted on
+      # (EXTRA_WEB_ORIGINS; equinox drops the empty entry when it is unset). See "Web
+      # client on another host" in .env.example.
+      CORS_ORIGINS: https://${DOMAIN},${EXTRA_WEB_ORIGINS:-}
+      STARGATE_ALLOWED_ORIGINS: https://${DOMAIN},${EXTRA_WEB_ORIGINS:-}
       # Registration.
       INVITE_ONLY: ${INVITE_ONLY:-false}
       # Who may start a direct message: shared (friends + people in a common space) or open.
