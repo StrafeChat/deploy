@@ -1,0 +1,103 @@
+{
+  "date": "2026-12-17",
+  "source_commit": "61347818a33d728d7e675645a3c9db5568f91f66",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50180111366",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50180113264",
+  "production_changed": false,
+  "paused_writer": {
+    "captured_timestamp": "2026-12-17T23:15:46.760299536Z",
+    "cursor_before_late_write": "cd52fe6e-fa6f-11f1-8080-808080808080",
+    "late_cdc_position": "ca4dc02e-fa6f-11f1-85f2-a0ded1a2c36e",
+    "acknowledged_base_row_present": true,
+    "missed_by_forward_cdc_reader": true,
+    "first_repair_new_receipts": 1,
+    "second_repair_new_receipts": 0,
+    "logical_receipts_applied": {
+      "after-repair": 1,
+      "anchor": 1,
+      "fence": 1,
+      "late": 1
+    },
+    "cdc_callbacks": {
+      "paused-after-late-fence": 1,
+      "paused-after-repair": 1,
+      "paused-anchor": 1
+    }
+  },
+  "paused_marker_stream": "c31e5760ed7ceed777b3abeb84001001",
+  "proof": [
+    "held timestamped request until saved durable progress passed its timestamp",
+    "acknowledged new immutable base row and old CDC entry readable at QUORUM",
+    "CDC entry timeuuid is below saved cursor, compared by time component",
+    "later fence marker consumed in same stream while late row never reached CDC callback",
+    "known-partition QUORUM scan recovered one missing logical receipt",
+    "second full scan created zero receipts",
+    "different value with same immutable operation id refused, original value re-read unchanged",
+    "saved-progress reader restart consumed fresh marker",
+    "all four logical operations have one acknowledged conditional receipt"
+  ],
+  "consistency": {
+    "source_reads_and_writes": "QUORUM",
+    "receipt_LWT": "global SERIAL with QUORUM"
+  },
+  "parent_rehearsal": {
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "checkpointing": {
+      "confirmed_total": 39067,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1846334,
+      "empty_coalesced": 1807275,
+      "empty_interval_seconds": 5,
+      "empty_saved": 39059,
+      "handled_saved": 8
+    },
+    "quorum_loss": {
+      "reader_poll_authority_failures": 5248,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 31898,
+      "confirmed_checkpoints_after_fenced_interval": 31898,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    }
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "held prepared timestamped write, not an OS SIGSTOP or changed host clock",
+    "one known immutable partition capped at 100 source rows; no expected-row manifest",
+    "repair invoked by fixture controller; no production recurring scanner or partition discovery",
+    "source paging is not atomic; concurrent/later rows require another complete pass",
+    "conditional receipt itself is synthetic effect, not exactly-once external delivery",
+    "edits/deletes/retention, resumable ownership and application authorization/READY remain open",
+    "single-host logical DCs; no WAN/capacity or general production paused-writer certification"
+  ]
+}

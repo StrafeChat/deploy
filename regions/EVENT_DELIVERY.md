@@ -476,3 +476,24 @@ visibility bounds, partial-write outcomes and backups still need testing. Applic
 replay remains gated on that complete protocol. The parent reader deadline is nine minutes
 and the new phase has its own three-minute deadline, within this synthetic ten-minute log
 retention; production retention policy is unchanged.
+
+
+[The paused-writer run](https://github.com/StrafeChat/deploy/actions/runs/50180111366)
+passed at deploy `61347818a33d728d7e675645a3c9db5568f91f66`, as did
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50180113264).
+The held timestamp was `2026-12-17T23:15:46.760299536Z`. Its acknowledged CDC row
+`ca4dc02e-fa6f-11f1-85f2-a0ded1a2c36e` appeared below saved cursor
+`cd52fe6e-fa6f-11f1-8080-808080808080`. The later fence and restart marker used the same
+source stream as the anchor (`c31e5760ed7ceed777b3abeb84001001`), while the late operation
+never reached the forward CDC callback. The first authoritative scan recovered one receipt,
+the second recovered none, the conflicting retry was refused, and all four logical
+operations had one acknowledged receipt. This verifies the fixed-partition recovery shape;
+it does not make forward CDC complete for paused writers.
+
+[Recorded evidence](evidence/2026-12-17-paused-writer-repair.json) includes the counterexample,
+repair checks and limits. Earlier bootstrap, coalescing, quorum loss, crash and actual expiry
+phases also passed in the same run; local race tests and vet passed. Production remains
+unchanged. The next implementation gate is durable discovery and resumable recurring
+reconciliation over all eligible immutable source partitions, with bounded ownership and
+current authorization before delivery. Edits/deletes, retention, external effects and READY
+still need their own complete protocols before application replay can ship.

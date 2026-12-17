@@ -128,8 +128,13 @@ acknowledged checkpoints, then recovery of a pending acknowledged marker. See
 production consumer readiness and application replay remain unimplemented. The checkpoint write amplification has an
 [isolated coalescing fix](evidence/2026-12-17-cdc-checkpoint-coalescing.json), verified with
 unchanged polling intervals and the full failure rehearsal. Aggregate checkpoint budgets,
-source polling/backoff and measured capacity remain production gates; paused-writer safety
-and application replay are still open.
+source polling/backoff and measured capacity remain production gates.
+The [paused-writer rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50180111366)
+confirmed that an acknowledged late insert can fall below a saved CDC cursor; authoritative
+repair of a known immutable partition recovered it idempotently. See
+[repair evidence](evidence/2026-12-17-paused-writer-repair.json). General partition discovery,
+resumable recurring scans, edit/delete handling and authorization-aware application replay
+remain open. This is an isolated recovery candidate, not production paused-writer coverage.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 
