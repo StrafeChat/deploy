@@ -210,3 +210,45 @@ from the additional local crash-boundary and duplicate/conflict checks. These ar
 crashes, not host power-loss or distributed consumer-failover certification. Production
 remains unchanged. The next reader milestone is generation-aware bounded polling and a
 proven late-write/retention policy before mapping any application events into replay.
+
+## Bounded CDC reader experiment
+
+The separately pinned Go module in `regions/cdc-reader` uses Scylla's existing CDC reader
+for stream-generation discovery and time-bounded stream queries. It is compiled and run
+only against the disposable `regional_fixture` schema; no production dependency or CDC
+setting changes. The reader and its progress/effect queries explicitly use global QUORUM;
+coordinators are restricted to the fixture's third DC. The upstream reader's default
+LOCAL_QUORUM is deliberately overridden.
+
+The fixture keeps a 30-second confidence delay and two-second query windows. It writes a
+newer timestamp, starts polling, then writes an older timestamp into the **same partition**
+three seconds later. Both changes must be consumed. This is a bounded delayed-write test,
+not evidence that arbitrarily backdated writes are safe. The controlled timestamps, default
+write timeout and single-host clocks fit inside the confidence budget. Production must
+inventory every explicit timestamp and timeout override, bound clock skew and late replica
+visibility, and test those bounds before cursor advancement can be trusted.
+
+Synthetic effects and per-stream progress are persisted separately in the temporary Scylla
+keyspace. Progress follows the effect. Empty windows also save progress after processing
+prior rows. The reader is stopped and recreated using saved generation/stream progress;
+a fresh marker must arrive without Redis wakeups or repeat callbacks for earlier markers.
+This restart is graceful; abrupt process crash/deduplication remains the preceding separate
+experiment. Synthetic receipt upserts do not establish external-effect idempotence.
+
+A fixture policy rejects progress older than the 600-second retention less a 40-second
+reserve, future timestamps beyond two seconds, read uncertainty and backwards advancement.
+It checks the previous position before saving an empty-window checkpoint too. Policy errors
+on empty windows cancel the fixture rather than allowing the library's retry/log behavior
+to keep it apparently healthy. Missing stream progress starts from the later of the known
+application start and generation start; an expired unknown interval is refused. This is
+conservative, not a complete retention proof, and the fixed retention is valid only for the
+table created by this harness. Schema changes, restored/missing checkpoints and replicas
+with late writes need additional handling before production.
+
+The dependency is pinned to Scylla CDC commit `0b528195ae189f16635d556f645588e7e9fedf78`
+and its Scylla gocql replacement. No local fork of discovery/window logic is introduced.
+[Upstream reader configuration](https://github.com/scylladb/scylla-cdc-go/blob/0b528195ae189f16635d556f645588e7e9fedf78/reader.go)
+documents confidence-window assumptions and retention clipping; the guard here refuses
+expired progress instead of treating clipped history as successfully replayed.
+Actual generation switching during node bootstrap/decommission, independent consumer
+ownership, quorum loss during polling, authorization and the READY boundary remain gates.

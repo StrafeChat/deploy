@@ -9,6 +9,10 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: regions/cdc-reader/go.sum
       - name: Allow AIO on this disposable runner
         run: sudo sysctl -w fs.aio-max-nr=1048576
       - name: Rehearse synthetic three-datacenter quorum and node loss

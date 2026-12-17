@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"github.com/gocql/gocql"
+	cdc "github.com/scylladb/scylla-cdc-go"
+	"testing"
+	"time"
+)
+
+type memoryProgress struct {
+	cdc.ProgressManagerWithStartTime
+	progress cdc.Progress
+	err      error
+	saves    int
+}
+
+func (m *memoryProgress) GetProgress(context.Context, time.Time, string, cdc.StreamID) (cdc.Progress, error) {
+	return m.progress, m.err
+}
+func (m *memoryProgress) SaveProgress(_ context.Context, _ time.Time, _ string, _ cdc.StreamID, p cdc.Progress) error {
+	m.saves++
+	m.progress = p
+	return nil
+}
+func TestRetentionFence(t *testing.T) {
+	now := time.Now()
+	ctx := context.Background()
+	gen := now.Add(-time.Hour)
+	cases := []struct {
+		name                  string
+		start, position, next time.Time
+		readErr               error
+		wantErr               bool
+	}{
+		{name: "current progress", start: now.Add(-time.Hour), position: now.Add(-time.Minute), next: now.Add(-time.Second)},
+		{name: "expired progress cannot advance on empty scan", start: now.Add(-time.Hour), position: now.Add(-570 * time.Second), next: now, wantErr: true},
+		{name: "missing stream expired bootstrap", start: now.Add(-570 * time.Second), next: now, wantErr: true},
+		{name: "missing stream current bootstrap", start: now.Add(-time.Minute), next: now},
+		{name: "future clock", start: now.Add(-time.Minute), position: now.Add(5 * time.Second), next: now, wantErr: true},
+		{name: "read uncertainty", start: now.Add(-time.Minute), next: now, readErr: errors.New("quorum unavailable"), wantErr: true},
+		{name: "progress regression", start: now.Add(-time.Minute), position: now.Add(-time.Second), next: now.Add(-2 * time.Second), wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &memoryProgress{err: tc.readErr}
+			if !tc.position.IsZero() {
+				m.progress.LastProcessedRecordTime = gocql.MinTimeUUID(tc.position)
+			}
+			p := &guardedProgress{m, tc.start, func() time.Time { return now }, 600 * time.Second, 40 * time.Second}
+			err := p.SaveProgress(ctx, gen, "fixture", nil, cdc.Progress{LastProcessedRecordTime: gocql.MinTimeUUID(tc.next)})
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("got %v", err)
+			}
+			if tc.wantErr && m.saves != 0 {
+				t.Fatal("fenced cursor advanced")
+			}
+			if !tc.wantErr && m.saves != 1 {
+				t.Fatal("valid cursor not saved")
+			}
+		})
+	}
+}

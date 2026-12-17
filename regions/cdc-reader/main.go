@@ -1,0 +1,208 @@
+// Disposable integration experiment. No production publishers or user tables.
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/gocql/gocql"
+	cdc "github.com/scylladb/scylla-cdc-go"
+	"log"
+	"os"
+	"sync"
+	"time"
+)
+
+const table = "regional_fixture.bounded_probe"
+
+type factory struct {
+	session *gocql.Session
+	mu      sync.Mutex
+	seen    map[string]int
+	notify  chan string
+	abort   func(error)
+}
+type consumer struct {
+	f     *factory
+	input cdc.CreateChangeConsumerInput
+}
+
+func (f *factory) CreateChangeConsumer(_ context.Context, input cdc.CreateChangeConsumerInput) (cdc.ChangeConsumer, error) {
+	return &consumer{f, input}, nil
+}
+func (c *consumer) Consume(ctx context.Context, change cdc.Change) error {
+	if len(change.Delta) != 1 || !change.Delta[0].GetEndOfBatch() || change.Delta[0].GetSeqNo() != 0 {
+		return errors.New("fixture requires a complete single-row batch")
+	}
+	for _, row := range change.Delta {
+		marker, ok := row.GetAtomicChange("value").Value.(*string)
+		if !ok || marker == nil {
+			return errors.New("unexpected synthetic delta")
+		}
+		id := change.StreamID.String() + ":" + change.Time.String() + fmt.Sprint(row.GetSeqNo())
+		if err := c.f.session.Query("INSERT INTO regional_fixture.bounded_receipts (id,marker) VALUES (?,?)", id, *marker).WithContext(ctx).Exec(); err != nil {
+			return err
+		}
+		if err := c.input.ProgressReporter.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: change.Time}); err != nil {
+			return err
+		}
+		c.f.mu.Lock()
+		c.f.seen[*marker]++
+		c.f.mu.Unlock()
+		select {
+		case c.f.notify <- *marker:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return nil
+}
+func (c *consumer) Empty(ctx context.Context, at gocql.UUID) error {
+	err := c.input.ProgressReporter.MarkProgress(ctx, cdc.Progress{LastProcessedRecordTime: at})
+	if err != nil {
+		c.f.abort(err)
+	}
+	return err
+}
+func (*consumer) End() error { return nil }
+func run() error {
+	if os.Getenv("REGIONAL_DISPOSABLE") != "1" || os.Getenv("REGIONAL_HOST") == "" {
+		return errors.New("only isolated regional rehearsal may run this fixture")
+	}
+	cluster := gocql.NewCluster(os.Getenv("REGIONAL_HOST"))
+	cluster.Consistency = gocql.Quorum
+	cluster.SerialConsistency = gocql.Serial
+	cluster.Timeout = 5 * time.Second
+	cluster.PoolConfig.HostSelectionPolicy = gocql.TokenAwareHostPolicy(gocql.DCAwareRoundRobinPolicy("third"))
+	cluster.HostFilter = gocql.DataCentreHostFilter("third")
+	session, err := cluster.CreateSession()
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+	for _, q := range []string{"CREATE TABLE regional_fixture.bounded_probe (key text PRIMARY KEY,value text) WITH cdc = {'enabled':true,'ttl':600}", "CREATE TABLE regional_fixture.bounded_receipts (id text PRIMARY KEY,marker text)"} {
+		if err := session.Query(q).Exec(); err != nil {
+			return err
+		}
+	}
+	progress, err := cdc.NewTableBackedProgressManager(session, "regional_fixture.bounded_progress", "isolated-reader")
+	if err != nil {
+		return err
+	}
+	start := time.Now().Add(-2 * time.Second)
+	if err := progress.SaveApplicationReadStartTime(context.Background(), start); err != nil {
+		return err
+	}
+	guarded := &guardedProgress{progress, start, time.Now, 600 * time.Second, 40 * time.Second}
+	f := &factory{session: session, seen: map[string]int{}, notify: make(chan string, 32)}
+	config := &cdc.ReaderConfig{Session: session, TableNames: []string{table}, Consistency: gocql.Quorum, ProgressManager: guarded, ChangeConsumerFactory: f, Advanced: cdc.AdvancedReaderConfig{ConfidenceWindowSize: 30 * time.Second, QueryTimeWindowSize: 2 * time.Second, PostEmptyQueryDelay: 100 * time.Millisecond, PostNonEmptyQueryDelay: 100 * time.Millisecond, PostGenerationFetchDelay: time.Second}}
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second)
+	defer cancel()
+	f.abort = func(err error) { log.Printf("fencing fixture reader: %v", err); cancel() }
+	launch := func() (context.CancelFunc, chan error, error) {
+		reader, e := cdc.NewReader(ctx, config)
+		if e != nil {
+			return nil, nil, e
+		}
+		child, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- reader.Run(child) }()
+		return stop, done, nil
+	}
+	write := func(marker string, at time.Time) error {
+		return session.Query("INSERT INTO regional_fixture.bounded_probe (key,value) VALUES ('same-partition',?) USING TIMESTAMP ?", marker, at.UnixMicro()).WithContext(ctx).Exec()
+	}
+	await := func(want map[string]bool, done chan error) error {
+		for len(want) > 0 {
+			select {
+			case marker := <-f.notify:
+				delete(want, marker)
+			case e := <-done:
+				return fmt.Errorf("reader ended early: %v", e)
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		return nil
+	}
+	stopReader := func(stop context.CancelFunc, done chan error) error {
+		stop()
+		select {
+		case e := <-done:
+			if e != nil && !errors.Is(e, context.Canceled) {
+				return e
+			}
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	at := time.Now()
+	if err := write("newer", at); err != nil {
+		return err
+	}
+	stop, done, err := launch()
+	if err != nil {
+		return err
+	}
+	timer := time.NewTimer(3 * time.Second)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	// Arrives after polling starts, below the newer write's timeuuid.
+	if err := write("delayed-older", at.Add(-time.Second)); err != nil {
+		return err
+	}
+	if err := await(map[string]bool{"newer": true, "delayed-older": true}, done); err != nil {
+		return err
+	}
+	if err := stopReader(stop, done); err != nil {
+		return err
+	}
+	gen, err := progress.GetCurrentGeneration(ctx)
+	if err != nil || gen.IsZero() {
+		return fmt.Errorf("generation not discovered: %v", err)
+	}
+	if err := write("after-restart", time.Now()); err != nil {
+		return err
+	}
+	stop, done, err = launch()
+	if err != nil {
+		return err
+	}
+	if err := await(map[string]bool{"after-restart": true}, done); err != nil {
+		return err
+	}
+	if err := stopReader(stop, done); err != nil {
+		return err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, marker := range []string{"newer", "delayed-older", "after-restart"} {
+		if f.seen[marker] != 1 {
+			return fmt.Errorf("unexpected replay count %s: %d", marker, f.seen[marker])
+		}
+	}
+	iter := session.Query("SELECT marker FROM regional_fixture.bounded_receipts").Iter()
+	count := 0
+	var marker string
+	for iter.Scan(&marker) {
+		count++
+	}
+	if err := iter.Close(); err != nil {
+		return err
+	}
+	if count != 3 {
+		return fmt.Errorf("expected 3 receipts, got %d", count)
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "scope": "single-generation discovery, bounded polling, delayed timestamp and persisted restart; no topology switch or application delivery certification"})
+}
+func main() {
+	if err := run(); err != nil {
+		log.Fatal(err)
+	}
+}

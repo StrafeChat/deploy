@@ -33,6 +33,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+# Compile only the separately pinned experimental module; no production dependency.
+(
+  cd "$(dirname "$fixture")/cdc-reader"
+  go test -race ./...
+  go vet ./...
+  CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o "$work/bounded-reader" .
+)
 network=$(docker network create --label strafe.regional-rehearsal="$name" "$name")
 record() { echo "$1" | tee -a "$work/passed.txt"; }
 node_ip() { docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
@@ -139,6 +146,11 @@ docker start "$germany" >/dev/null
 ready "$germany"
 read_value "$germany" survived-germany
 record 'germany_return_observes_acknowledged_write'
+# The executable runs inside our third-DC container. No DB ports or operator .env.
+docker cp "$work/bounded-reader" "$third:/tmp/bounded-reader" >/dev/null
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader 2>&1 | tee "$work/bounded-reader.jsonl"
+record 'bounded_cdc_generation_discovery_delayed_write_and_saved_restart'
+
 # Restart real child processes against actual captured CDC rows. All acknowledged
 # fixture inserts are finished: the manifest is closed, not a live-stream watermark.
 cql "$third" 'CONSISTENCY QUORUM; SELECT JSON * FROM regional_fixture.delivery_probe_scylla_cdc_log;' > "$work/replay-input.txt"
