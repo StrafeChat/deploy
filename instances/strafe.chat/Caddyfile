@@ -1,0 +1,221 @@
+# Official instance only. Activated by its compose override; not used by other hosts.
+{
+	email {$ACME_EMAIL}
+	servers {
+		import /tmp/proxies.caddy
+	}
+}
+
+# The API and the gateway may run as several replicas (API_REPLICAS, GATEWAY_REPLICAS):
+# Caddy looks up every container behind the service name every 10 s and balances across
+# them, and a replica that refuses connections is skipped for 30 s and the request tried on
+# another. With one replica this is the same as proxying to it directly.
+(api) {
+	reverse_proxy {
+		dynamic a {
+			name equinox-api
+			port 4000
+			refresh 10s
+		}
+		lb_policy round_robin
+		lb_try_duration 5s
+		fail_duration 30s
+	}
+}
+
+(gateway) {
+	reverse_proxy {
+		dynamic a {
+			name equinox-stargate
+			port 4001
+			refresh 10s
+		}
+		# A socket stays where it lands, so new ones go where the fewest are.
+		lb_policy least_conn
+		lb_try_duration 5s
+		fail_duration 30s
+	}
+}
+
+strafe.chat {
+	# Running proxied behind Cloudflare (orange cloud)? Caddy cannot complete Let's
+	# Encrypt's TLS-ALPN challenge through the proxy, so serve a Cloudflare Origin
+	# certificate instead: set CLOUDFLARE_ORIGIN_CERT=true in .env and drop the cert at
+	# certs/origin.pem and its key at certs/origin.key. This expands to
+	# `tls /certs/origin.pem /certs/origin.key`, which also turns Caddy's own ACME off.
+	# Left empty (the default) Caddy fetches a Let's Encrypt certificate itself, which is
+	# right for a direct or DNS-only setup. See README "Behind Cloudflare".
+	import /tmp/tls.caddy
+
+	encode zstd gzip
+
+	# Caddy terminates TLS, so it is the one place HSTS is meaningful: a browser that has
+	# seen this header once refuses plain-http for the domain afterwards. The other headers
+	# are set by each backend too; repeating them here means a misconfigured upstream cannot
+	# quietly drop them. Content-Security-Policy is deliberately not set here - it lives in
+	# the client's index.html, where it can be tested outside this deployment.
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Federation discovery must be at the instance's bare domain.
+	handle /.well-known/strafe {
+		import api
+	}
+
+	# REST API (the prefix is stripped; equinox routes have no /api).
+	handle_path /api/* {
+		import api
+	}
+
+	# WebSocket gateway.
+	handle_path /gateway/* {
+		import gateway
+	}
+
+	# Uploads / avatars / emoji / attachments.
+	handle_path /cdn/* {
+		reverse_proxy nebula:4010
+	}
+
+	# Voice/video signalling (WebSocket). Media itself goes straight to the livekit
+	# container's published UDP/TCP ports.
+	handle_path /livekit/* {
+		reverse_proxy livekit:7880
+	}
+
+	# The push gateway, only for an instance that also publishes an app build
+	# (COMPOSE_PROFILES=pushgateway; docs/PUSH.md). The prefix is kept: the gateway builds its
+	# endpoints under /push and serves them there. Harmless when it isn't running (502).
+	handle /push/* {
+		reverse_proxy pushgateway:4020
+	}
+
+	# Cap, the optional self-hosted captcha (COMPOSE_PROFILES=cap). Both the widget's
+	# challenge endpoint and the admin dashboard live here. Harmless when the container
+	# isn't running: the route simply 502s, and nothing links to it.
+	handle_path /cap/* {
+		reverse_proxy cap:3000
+	}
+
+	# Only browser document requests receive maintenance HTML, never API or asset calls.
+	@document {
+		method GET HEAD
+		header Accept *text/html*
+	}
+	# The landing site owns real static files; every other path is the web client.
+	handle /app {
+		redir * /friends 307
+	}
+	handle /app/ {
+		redir * /friends 307
+	}
+	@landing file {
+		root /srv/landing
+		try_files {path}/index.html {path}
+	}
+	handle @landing {
+		root * /srv/landing
+		file_server
+	}
+	# Everything else is the web client.
+	handle {
+		@maintenance {
+			method GET HEAD
+			header Accept *text/html*
+			file {
+				root /srv/maintenance
+				try_files enabled
+			}
+		}
+		error @maintenance "Maintenance" 503
+		reverse_proxy web:80 {
+			@unavailable status 500 502 503 504
+			handle_response @unavailable {
+				error @document "Web unavailable" 503
+				copy_response
+			}
+		}
+	}
+
+	handle_errors 502 503 504 {
+		@documentError {
+			method GET HEAD
+			header Accept *text/html*
+			not path /api /api/* /gateway/* /cdn/* /livekit/* /push/* /cap/* /.well-known/* /assets/*
+		}
+		handle @documentError {
+			header {
+				Cache-Control "no-store"
+				Retry-After "30"
+				Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			}
+			root * /srv/maintenance
+			rewrite * /index.html
+			file_server {
+				status 503
+			}
+		}
+		handle {
+			respond "Service temporarily unavailable" {err.status_code}
+		}
+	}
+}
+
+# Old service URLs remain valid for installed clients, federation peers and push endpoints.
+# Browser navigation redirects; an explicit recovery opt-in keeps old-origin keys reachable.
+app.strafe.chat {
+	import /tmp/tls.caddy
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	@recover query legacy=1
+	handle @recover {
+		header Set-Cookie "strafe_legacy_origin=1; Path=/; Max-Age=604800; Secure; HttpOnly; SameSite=Lax"
+		redir * / 303
+	}
+	handle /.well-known/strafe {
+		import api
+	}
+	handle_path /api/* {
+		import api
+	}
+	handle_path /gateway/* {
+		import gateway
+	}
+	handle_path /cdn/* {
+		reverse_proxy nebula:4010
+	}
+	handle_path /livekit/* {
+		reverse_proxy livekit:7880
+	}
+	handle /push/* {
+		reverse_proxy pushgateway:4020
+	}
+	handle_path /cap/* {
+		reverse_proxy cap:3000
+	}
+	@legacy header Cookie *strafe_legacy_origin=1*
+	handle @legacy {
+		reverse_proxy web:80
+	}
+	# Retain old-origin assets/config for already-open tabs during the cutover.
+	@asset path /assets/* /config.js /sw.js /manifest.webmanifest /avatars/* /sounds/* /rnnoise/*
+	handle @asset {
+		reverse_proxy web:80
+	}
+	handle / {
+		redir https://strafe.chat/app{?query} 302
+	}
+	handle {
+		redir https://strafe.chat{uri} 302
+	}
+}
+
+www.strafe.chat {
+	import /tmp/tls.caddy
+	redir https://strafe.chat{uri} 302
+}
