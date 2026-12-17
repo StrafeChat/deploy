@@ -200,3 +200,14 @@ paid Cloudflare features or storage were purchased here.
 Production remains on the existing topology until those gates are met. The first code
 change and database rehearsal are intentionally insufficient to advertise full regional
 availability.
+
+## Canonical discovery and recurring scan rehearsal
+
+The optional `REGIONAL_SCAN=1` phase now scans a separate synthetic source table directly,
+without a partition index or expected-row manifest. It uses manual full-ring paging,
+persists the opaque page state and completed-pass count in Scylla, applies idempotent
+conditional receipts before CAS progress, and recreates the scanner after an injected
+interruption. A row inserted behind the cursor must be missed in pass one, recovered in
+pass two, and add nothing in pass three. Stale workers cannot overwrite newer progress.
+See [the scan protocol and limits](EVENT_DELIVERY.md#resumable-canonical-discovery-rehearsal).
+This is one sequential fixture task, not production scan scheduling or application delivery.

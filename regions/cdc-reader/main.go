@@ -133,6 +133,7 @@ func run() error {
 		return errors.New("only isolated regional rehearsal may run this fixture")
 	}
 	cluster := gocql.NewCluster(os.Getenv("REGIONAL_HOST"))
+	cluster.ProtoVersion = 4 // Opaque scan paging states are protocol-specific.
 	cluster.Consistency = gocql.Quorum
 	cluster.SerialConsistency = gocql.Serial
 	cluster.Timeout = 5 * time.Second
@@ -327,6 +328,13 @@ func run() error {
 			return err
 		}
 	}
+	var scanResult *scanEvidence
+	if os.Getenv("REGIONAL_SCAN") == "1" {
+		scanResult, err = recurringScan(ctx, session)
+		if err != nil {
+			return err
+		}
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, marker := range expected {
@@ -355,7 +363,7 @@ func run() error {
 	if f.emptyCallbacks.Load() > 100 && f.emptyCoalesced.Load()*2 < f.emptyCallbacks.Load() {
 		return errors.New("fixture did not coalesce at least half of empty callbacks")
 	}
-	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "paused_writer": pausedResult, "checkpointing": map[string]any{"empty_interval_seconds": 5, "consumer_instances": f.created.Load(), "empty_callbacks": f.emptyCallbacks.Load(), "empty_saved": f.emptySaved.Load(), "empty_coalesced": f.emptyCoalesced.Load(), "handled_saved": f.handledSaved.Load(), "confirmed_total": guarded.confirmed.Load()}, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"result": "PASS", "generation": gen.UTC(), "switched_generation": switchedGeneration.UTC(), "streams": f.streams, "confidence_seconds": 30, "window_seconds": 2, "consistency": "QUORUM", "seen": f.seen, "quorum_loss": quorumResult, "paused_writer": pausedResult, "recurring_scan": scanResult, "checkpointing": map[string]any{"empty_interval_seconds": 5, "consumer_instances": f.created.Load(), "empty_callbacks": f.emptyCallbacks.Load(), "empty_saved": f.emptySaved.Load(), "empty_coalesced": f.emptyCoalesced.Load(), "handled_saved": f.handledSaved.Load(), "confirmed_total": guarded.confirmed.Load()}, "scope": "bounded polling, delayed timestamp, persisted restart and optional real bootstrap generation switch and quorum-loss fencing; no application or WAN certification"})
 }
 func main() {
 	if err := run(); err != nil {

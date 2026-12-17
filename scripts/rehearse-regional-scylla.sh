@@ -148,7 +148,7 @@ read_value "$germany" survived-germany
 record 'germany_return_observes_acknowledged_write'
 # The executable runs inside our third-DC container. No DB ports or operator .env.
 docker cp "$work/bounded-reader" "$third:/tmp/bounded-reader" >/dev/null
-docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_TOPOLOGY=1 -e REGIONAL_QUORUM=1 -e REGIONAL_PAUSED=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/bounded-reader.jsonl" 2>&1 &
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_TOPOLOGY=1 -e REGIONAL_QUORUM=1 -e REGIONAL_PAUSED=1 -e REGIONAL_SCAN=1 -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/bounded-reader.jsonl" 2>&1 &
 reader_pid=$!
 for attempt in $(seq 1 100); do
   if docker exec "$third" test -f /tmp/strafe-cdc-bootstrap-ready; then break; fi
@@ -206,6 +206,7 @@ fi
 record 'bounded_cdc_real_bootstrap_generation_switch_and_saved_restart'
 record 'live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker'
 record 'paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation'
+record 'canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest'
 
 # Restart real child processes against actual captured CDC rows. All acknowledged
 # fixture inserts are finished: the manifest is closed, not a live-stream watermark.

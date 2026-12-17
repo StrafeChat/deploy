@@ -497,3 +497,56 @@ unchanged. The next implementation gate is durable discovery and resumable recur
 reconciliation over all eligible immutable source partitions, with bounded ownership and
 current authorization before delivery. Edits/deletes, retention, external effects and READY
 still need their own complete protocols before application replay can ship.
+
+
+## Resumable canonical discovery rehearsal
+
+The isolated `REGIONAL_SCAN=1` phase extends discovery beyond the preceding known-partition
+repair. A separate immutable synthetic table has twelve partitions; the scanner reads the
+base table itself with a full-ring SELECT. It has no list of partition ids and no secondary
+index whose independent write could be missed. The controller knows the seeded fixture
+size only to assert coverage. This first implementation is one sequential task, not
+parallel token-range ownership or a production scanner.
+
+Manual paging disables driver auto-prefetch, requests three rows per page and rejects a
+page over sixteen rows before effects. Every page is fully read and closed successfully
+before applying any receipts. Failed source/progress reads or conflicting immutable values
+refuse progress. An empty intermediate page continues using its returned state; only an
+empty next-state marks a completed pass and resets scanning to the beginning. The fixture
+caps the number of pages and has a 45-second deadline inside the existing nine-minute
+reader budget. Production policy and CDC retention remain unchanged.
+
+Progress stores revision, pass, opaque state and a contract hash identifying the exact
+query, page setting, protocol 4 and source table UUID. The fixture pins protocol 4. A
+recreated scanner refuses an incompatible contract rather than using an opaque state with
+a different query/schema/protocol. The table UUID comes from local schema metadata; this
+is not proof of cluster-wide schema agreement or safe live schema changes. Do not expose
+or log paging state: it may contain primary-key data. See the pinned driver's
+[manual paging documentation](https://gocql-driver.docs.scylladb.com/v1.20.0/statements/paging.md)
+and Scylla's [full-table range paging explanation](https://www.scylladb.com/2018/11/01/more-efficient-range-scan-paging-with-scylla-3-0/).
+
+All source/effect/progress data use global QUORUM; conditional receipts and cursor updates
+use global SERIAL. Receipt identity is `(scope, operation)`, and retry verifies the stored
+immutable value. Receipts are the synthetic effects themselves. A revision CAS guards
+progress after **all** page effects. It prevents a stale worker overwriting newer progress,
+but it is not exclusive worker ownership and cannot fence external actions. Concurrent
+workers may repeat idempotent receipts. An uncertain save stops the attempt; a subsequent
+attempt must reread durable progress. No error silently resets a cursor or weakens consistency.
+
+The controller commits page one, inserts a clustering row behind that page, then injects
+an interruption after page-two receipts and before progress. It verifies unchanged durable
+progress, reconstructs the scanner, and requires zero new effects on replay of that page.
+An attempted stale progress write must fail. The first completed pass must discover all
+twelve original rows without the late row, the second must recover exactly that row, and
+the third must create nothing. The final thirteen receipts are reread from Scylla. A
+query-contract mismatch must refuse reuse. This is an injected interruption and object
+reconstruction, not an OS process-kill test. Existing separate process-crash tests remain.
+
+Paging is not a snapshot. Recurring passes catch retained, eventually visible immutable
+rows after the scan passes their location, without needing a bound on writer pause time.
+There is no bounded detection latency under continuous overload, no recovery guarantee
+for a row deleted/expired before a pass reaches it, and no historical edit/delete replay.
+Real tables need bounded token-range scheduling, fair recurrence and byte/work budgets,
+ownership/recovery tests through quorum loss and topology changes, schema-upgrade policy,
+retention/deletion semantics, current authorization and the existing publishing path.
+Production remains unchanged; this fixture must not be wired into delivery as-is.
