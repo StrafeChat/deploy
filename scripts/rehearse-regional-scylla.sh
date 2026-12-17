@@ -2,6 +2,7 @@
 # Disposable three-DC substrate rehearsal. Synthetic rows only; no ports are exposed,
 # no existing volumes/networks are adopted, and no instance .env or migration is read.
 set -euo pipefail
+fixture="$(cd "$(dirname "${BASH_SOURCE[0]}")/../regions" && pwd)/replay_fixture.py"
 # Existing Scylla installations can already consume the host AIO allowance. Fail
 # before creating resources; never silently change an operator's kernel settings.
 if [ -r /proc/sys/fs/aio-max-nr ] && [ -r /proc/sys/fs/aio-nr ]; then
@@ -138,6 +139,30 @@ docker start "$germany" >/dev/null
 ready "$germany"
 read_value "$germany" survived-germany
 record 'germany_return_observes_acknowledged_write'
+# Restart real child processes against actual captured CDC rows. All acknowledged
+# fixture inserts are finished: the manifest is closed, not a live-stream watermark.
+cql "$third" 'CONSISTENCY QUORUM; SELECT JSON * FROM regional_fixture.delivery_probe_scylla_cdc_log;' > "$work/replay-input.txt"
+python3 "$fixture" rehearse "$work/replay-input.txt" "$work" | tee -a "$work/passed.txt"
+# Real log expiration, not a fabricated expired timestamp. Base data has no TTL.
+cql "$third" "CREATE TABLE regional_fixture.expiry_probe (key text PRIMARY KEY, value text) WITH cdc = {'enabled':true,'ttl':8};" > "$work/expiry-schema.txt"
+cql "$third" "CONSISTENCY QUORUM; INSERT INTO regional_fixture.expiry_probe (key,value) VALUES ('expires-from-log','base-remains'); SELECT JSON * FROM regional_fixture.expiry_probe_scylla_cdc_log;" > "$work/expiry-before.txt"
+python3 "$fixture" manifest "$work/expiry-before.txt" "$work/expiry-manifest.json"
+for attempt in $(seq 1 30); do
+  cql "$third" 'CONSISTENCY QUORUM; SELECT JSON * FROM regional_fixture.expiry_probe_scylla_cdc_log;' > "$work/expiry-after.txt"
+  if ! grep -q '"cdc$stream_id"' "$work/expiry-after.txt"; then break; fi
+  if [ "$attempt" = 30 ]; then echo 'CDC retention did not expire within fixture budget' >&2; exit 1; fi
+  sleep 2
+ done
+if python3 "$fixture" consume "$work/expiry-after.txt" "$work/expiry-manifest.json" "$work/expired.sqlite"; then
+  echo 'Expired known history was accepted' >&2; exit 1
+else
+  status=$?
+  [ "$status" -eq 42 ] || exit "$status"
+fi
+[ ! -e "$work/expired.sqlite" ] || { echo 'Fenced reader created effect state' >&2; exit 1; }
+cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.expiry_probe WHERE key='expires-from-log';" > "$work/expiry-base.txt"
+grep -Fq 'base-remains' "$work/expiry-base.txt"
+record 'actual_cdc_expiry_fences_known_manifest_while_base_row_remains'
 docker stop -t 10 "$germany" "$third" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null
@@ -149,4 +174,4 @@ if ! grep -Eq 'Unavailable|WriteTimeout|WriteFailure|OperationTimedOut' "$work/m
 fi
 record 'minority_refuses_quorum_write'
 # A timeout may leave an unacknowledged write behind; do not assert rollback/exactly-once.
-record 'PASS: substrate and CDC capture only; no application, checkpoint, Redis or WAN certification'
+record 'PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification'

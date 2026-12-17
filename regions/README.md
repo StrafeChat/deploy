@@ -109,7 +109,9 @@ Scylla tablet/LWT compatibility issues; those were corrected before this passing
 canonical session authority/revalidation and the passing three-DC CDC feasibility test.
 The session safeguards recover account revocation without relying on notification.
 CDC capture survived either named region being unavailable in the synthetic fixture;
-consumer checkpoints, authorization-aware replay and application delivery remain open.
+production consumer checkpoints, authorization-aware replay and application delivery remain open.
+The rehearsal now also tests closed-manifest process-crash replay and known-history expiry;
+see the event-delivery document for the deliberately limited scope.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 

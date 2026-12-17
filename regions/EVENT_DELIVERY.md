@@ -101,7 +101,7 @@ Failed/unacknowledged writes can have divergent base/log visibility, so CDC alon
 complete recovery protocol. Topology transitions, repair and retries still need testing.
 
 This experiment scans only a tiny synthetic log. It does not implement stream generation
-tracking, safe time windows, durable consumer checkpoints, TTL-gap detection, event mapping,
+tracking, safe time windows, production consumer checkpoints, comprehensive TTL-gap detection, event mapping,
 auth checks, or the READY handshake. It is a candidate for database-owned capture, not a
 selected production event transport. CDC duplicates changed columns for its retention period;
 enabling it on real tables requires a privacy/retention and capacity audit first.
@@ -170,3 +170,32 @@ This is a single-host two-instance integration test, not same-instance WAN failo
 also passed at this head, as did the [compose/configuration and image checks](https://github.com/StrafeChat/deploy/actions/runs/50123283987).
 The verified backend head is on `dev`. Production remains unchanged and periodic room
 reconciliation remains disabled by default.
+
+
+## Closed-manifest crash replay experiment
+
+`regions/replay_fixture.py` extends the disposable rehearsal with a deliberately bounded
+experiment. After all three acknowledged marker writes finish, it captures their actual
+CDC row identities (stream id, timeuuid, batch sequence) in a fixed manifest. A separate
+process scans the complete tiny log and records idempotent synthetic effects in SQLite,
+then commits a separate progress receipt. Processes exit abruptly before the effect,
+after the committed effect but before progress, and after progress. Each is restarted
+twice; the expected result is three effects and three progress receipts, without duplicates.
+No gateway events, notifications or user data are sent or stored by this fixture.
+
+The rehearsal also creates a separate CDC table with eight-second log retention and no
+base-row TTL. It captures a known manifest, waits for real log expiry, and requires the
+reader to refuse that manifest before opening its effect database. The base row must still
+be readable. Missing known history is a request to rebuild from authoritative state; this
+fixture does not implement that rebuild. `cdc$ttl` describes the base mutation's TTL and
+is not used as a log-retention deadline.
+
+This proves only the tested local receipt/retry contract. A closed manifest knows exactly
+which rows must exist; a production stream does not have that oracle. Missing unknown rows,
+late/backdated writes, stream-generation changes, complete batches and safe confidence
+windows remain unresolved here. Full scans and local SQLite receipts are test machinery,
+not a proposed production journal or distributed checkpoint store. An external effect
+needs its own idempotency contract; this experiment makes no exactly-once delivery claim.
+The [CDC log schema](https://docs.scylladb.com/manual/stable/features/cdc/cdc-log-table.html)
+and [Scylla CDC reader](https://github.com/scylladb/scylla-cdc-go) remain the primary
+references for a future bounded, generation-aware reader.
