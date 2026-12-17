@@ -44,7 +44,7 @@ disposable runner. A failed preflight is not a cluster correctness result.
 Allow roughly 3 GiB for the Scylla processes plus host/Docker overhead. The image is pinned;
 `REHEARSAL_SCYLLA_IMAGE` can explicitly select another version for compatibility testing.
 All created containers, volumes and the network are removed on exit. Evidence remains in
-an isolated temporary directory printed at completion. Tests cover cross-DC reads/writes,
+an isolated temporary directory printed at completion. Tests cover a concurrent global SERIAL uniqueness claim, cross-DC reads/writes,
 Dallas loss, Germany loss, returning-node reads and refusing a write without quorum. A
 write timeout is uncertain, not a promise that the mutation was rolled back.
 

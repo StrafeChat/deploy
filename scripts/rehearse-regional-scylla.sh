@@ -34,15 +34,22 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 network=$(docker network create --label strafe.regional-rehearsal="$name" "$name")
 record() { echo "$1" | tee -a "$work/passed.txt"; }
+node_ip() { docker inspect --format '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
 ready() {
+  local address
+  address=$(node_ip "$1")
   for attempt in $(seq 1 120); do
-    if docker exec "$1" cqlsh 127.0.0.1 -e 'SELECT data_center FROM system.local;' >/dev/null 2>&1; then return; fi
+    if docker exec "$1" cqlsh "$address" -e 'SELECT data_center FROM system.local;' >/dev/null 2>&1; then return; fi
+    if docker logs --tail 50 "$1" 2>&1 | grep -q 'entered FATAL state'; then
+      echo "Scylla process failed during startup: $1" >&2
+      return 1
+    fi
     sleep 2
   done
   echo "Scylla readiness timed out: $1" >&2
   return 1
 }
-cql() { docker exec "$1" cqlsh 127.0.0.1 -e "$2"; }
+cql() { local address; address=$(node_ip "$1"); docker exec "$1" cqlsh "$address" -e "$2"; }
 start() {
   local dc=$1 seed=${2:-} volume node
   node="$name-$dc"
@@ -51,7 +58,7 @@ start() {
   volume=$(docker volume create --label strafe.regional-rehearsal="$name")
   volumes+=("$volume")
   containers+=("$node")
-  args=(--smp 1 --memory 1G --overprovisioned 1 --developer-mode 1 --endpoint-snitch GossipingPropertyFileSnitch --rpc-address 0.0.0.0)
+  args=(--smp 1 --memory 1G --overprovisioned 1 --developer-mode 1 --endpoint-snitch GossipingPropertyFileSnitch)
   if [ -n "$seed" ]; then args+=(--seeds "$seed"); fi
   docker run -d --name "$node" --network "$network" --label strafe.regional-rehearsal="$name" \
     -v "$volume:/var/lib/scylla" -v "$work/$dc/cassandra-rackdc.properties:/etc/scylla/cassandra-rackdc.properties:ro" \
@@ -71,16 +78,26 @@ for attempt in $(seq 1 60); do
   if [ "$attempt" = 60 ]; then echo 'Three nodes did not become healthy' >&2; exit 1; fi
   sleep 2
  done
-cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text);" > "$work/schema.txt"
+cql "$dallas" "CREATE KEYSPACE regional_fixture WITH replication = {'class':'NetworkTopologyStrategy','dallas':1,'germany':1,'third':1}; CREATE TABLE regional_fixture.probe (key text PRIMARY KEY, value text); CREATE TABLE regional_fixture.claims (key text PRIMARY KEY, value text);" > "$work/schema.txt"
 for node in "$dallas" "$germany" "$third"; do
   for attempt in $(seq 1 30); do
-    if cql "$node" 'SELECT * FROM regional_fixture.probe;' >/dev/null 2>&1; then break; fi
+    if cql "$node" 'SELECT * FROM regional_fixture.probe; SELECT * FROM regional_fixture.claims;' >/dev/null 2>&1; then break; fi
     if [ "$attempt" = 30 ]; then exit 1; fi
     sleep 2
   done
  done
 write() { cql "$1" "CONSISTENCY QUORUM; INSERT INTO regional_fixture.probe (key,value) VALUES ('opaque-fixture','$2');" >/dev/null; }
 read_value() { cql "$1" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" | grep -Fq "$2"; }
+# Race two real global SERIAL claims. Exactly one INSERT IF NOT EXISTS may win.
+cql "$dallas" "CONSISTENCY QUORUM; SERIAL CONSISTENCY SERIAL; INSERT INTO regional_fixture.claims (key,value) VALUES ('one-claim','dallas') IF NOT EXISTS;" > "$work/claim-dallas.txt" &
+first_claim=$!
+cql "$germany" "CONSISTENCY QUORUM; SERIAL CONSISTENCY SERIAL; INSERT INTO regional_fixture.claims (key,value) VALUES ('one-claim','germany') IF NOT EXISTS;" > "$work/claim-germany.txt" &
+second_claim=$!
+wait "$first_claim"
+wait "$second_claim"
+winners=$(grep -hE '^[[:space:]]*True([[:space:]]*\||[[:space:]]*$)' "$work/claim-dallas.txt" "$work/claim-germany.txt" | wc -l)
+[ "$winners" -eq 1 ] || { echo 'Global SERIAL claim did not have exactly one winner' >&2; exit 1; }
+record 'global_serial_claim_has_one_winner'
 write "$dallas" initial
 read_value "$germany" initial
 read_value "$third" initial
