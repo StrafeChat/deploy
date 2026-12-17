@@ -644,6 +644,10 @@ ownership when Redis fails. HTTP delivery remains retryable and at least once, w
 receiver idempotence required; leases alone do not prove exactly-once delivery or ordering
 when a sender is suspended past its lease.
 
+Planning machines in different countries under the same instance? See the
+[regional hosting audit](docs/REGIONAL_HOSTING_AUDIT.md) for routing options, current
+shared-state limits, and the validation needed before a WAN deployment.
+
 ## More LiveKit nodes
 
 The bundled LiveKit server carries calls for a good-sized instance. When calls outgrow the
