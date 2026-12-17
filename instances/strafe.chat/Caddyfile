@@ -109,10 +109,10 @@ strafe.chat {
 	}
 	# The landing site owns real static files; every other path is the web client.
 	handle /app {
-		redir * /friends 307
+		redir * /friends{?query} 307
 	}
 	handle /app/ {
-		redir * /friends 307
+		redir * /friends{?query} 307
 	}
 	@landing file {
 		root /srv/landing
