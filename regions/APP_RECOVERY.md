@@ -352,3 +352,33 @@ it deliberately leaves duplicate raw preview caches and personal state untouched
 effect recovery is next. Other writer coverage, markerless backfill, actual clients, capacity,
 shared Redis, objects, voice, independent hosts, fencing and rollout remain gates. Both flags
 remain off by default and no production scheduler runs. Production is unchanged.
+
+
+## Private read-cursor concurrency foundation
+
+The next candidate adds migration **068**, an additive `read_membership_revision` UUID
+on `rooms_by_user`. With `REGIONAL_ROOM_PREVIEW_RECOVERY=true`, each private-room creation
+and participant join writes a new membership token in the existing insertion batch.
+Private-room read writes, including sender auto-read, compare the saved cursor, joined
+stamp and token before advancing. A concurrent newer cursor wins; a removed row cannot be
+upserted; a leave/rejoin with the same millisecond timestamp still has a different token.
+Existing rows with a null token can advance while retaining their original membership
+stamp; a row lacking that stamp is refused. Conditional conflicts retry at most eight
+times, then fail rather than falling back to an unconditional write. No message content
+is copied or read by this primitive.
+
+A losing/stale conditional write is a no-op: the ACK service does not reset its mention
+baseline, publish a backwards ACK or enqueue a read push for that attempt. An acknowledgement
+against an empty private room cannot plant a future cursor. An old ACK no longer clears
+stranded mentions when the loaded room still has newer unread messages.
+
+This is a **persisted private-cursor prerequisite**, not complete read/mention recovery.
+Cursor persistence, mention baseline snapshots, Redis publication and read push jobs remain
+separate effects. A process can still die between them, concurrent message/counter writes
+can race a baseline snapshot, and two successful writers can publish events out of order.
+No mention counter is replayed, and no new recovery worker is enabled. Space-room cursors
+retain their previous write path. Mapped/federated private-room behavior, timestamp-bound
+membership outside this opt-in writer set, legacy writers, and actual client merging are
+not certified. All private-room writers must upgrade together, apply migration 068 once,
+and share the opt-in flag before testing this candidate on an instance. Flags remain off
+by default; production is unchanged.

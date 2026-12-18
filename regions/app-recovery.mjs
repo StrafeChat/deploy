@@ -251,6 +251,17 @@ try {
   }
   await must(D,alice.token,'DELETE',`/rooms/${pm.id}/messages/${pmSeed.id}`)
   check(pmIn(await privateList(G,bob)).last_message_id==null,'empty encrypted PM sidebar has no stale preview')
+  await must(G,bob.token,'POST',`/rooms/${pm.id}/ack`,{message_id:String(BigInt(pmSeed.id)+1000000000n)})
+  check(String(pmIn(await privateList(G,bob)).last_read_message_id)===String(pmSeed.id),'empty PM ignores future acknowledgement without advancing cursor')
+  const readOne=await send(D,alice,pm.id,{ciphertext:'OPAQUE-READ-ONE',sender_device_id:'1'})
+  const readTwo=await send(G,alice,pm.id,{ciphertext:'OPAQUE-READ-TWO',sender_device_id:'1'})
+  await Promise.all([
+    must(D,bob.token,'POST',`/rooms/${pm.id}/ack`,{message_id:String(readOne.id)}),
+    must(G,bob.token,'POST',`/rooms/${pm.id}/ack`,{message_id:String(readTwo.id)})
+  ])
+  check([await privateList(D,bob),await privateList(G,bob)].every(rows=>String(pmIn(rows).last_read_message_id)===String(readTwo.id)),'concurrent cross-region PM acknowledgements retain highest cursor in both APIs')
+  await must(D,bob.token,'POST',`/rooms/${pm.id}/ack`,{message_id:String(readOne.id)})
+  check(String(pmIn(await privateList(G,bob)).last_read_message_id)===String(readTwo.id),'later stale PM acknowledgement cannot move persisted cursor backwards')
   const group=await must(D,alice.token,'POST','/rooms',{recipient_ids:[bob.id],name:'Private recovery group'})
   check(group.e2ee_enabled===true,'group PM encryption default remains enabled')
   await send(D,alice,group.id,{ciphertext:'OPAQUE-GROUP-PM',sender_device_id:'1'})
@@ -258,17 +269,20 @@ try {
   sweep(ids.GERMANY_API)
   check(!(await privateList(G,bob)).some(r=>String(r.id)===String(group.id)),'recovery does not restore removed group PM membership')
   check((await req(G,bob.token,'GET',`/rooms/${group.id}/messages`)).status===403,'removed group PM member cannot fetch recovered history')
+  check((await req(D,bob.token,'POST',`/rooms/${group.id}/ack`,{message_id:String(readTwo.id)})).status===403,'departed group PM member cannot acknowledge or recreate personal state')
   // Membership reconciliation may close an old socket after removal. Use fresh
   // authorized subscriptions for the independent region-loss checks below.
   gd.ws.close();gg.ws.close()
   await eventually(()=>gd.closed&&gg.closed,'fresh observers after group PM leave')
   gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
   check(!(gg.ready.rooms||[]).some(r=>String(r.id)===String(group.id)),'fresh READY does not restore departed group PM membership')
+  check(String(pmIn(gg.ready.rooms||[]).last_read_message_id)===String(readTwo.id),'fresh READY retains monotonic private-room read cursor')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
   // not claim independent Redis failover or durable publication replay.
   docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
   await eventually(()=>gd.closed,'Dallas socket closes on regional stop')
+  check(String(pmIn(await privateList(G,bob)).last_read_message_id)===String(readTwo.id),'Germany retains acknowledged PM read cursor without Dallas')
   const survived=await send(G,alice,room.id,{plaintext:'acknowledged without Dallas'})
   await eventually(()=>saw(gg,'MESSAGE_CREATE',survived.id),'Germany gateway without Dallas')
   check((await history(G,bob,room.id)).some(m=>String(m.id)===String(survived.id)),'Germany writes, reads and delivers real messages without Dallas API/gateway/database')
@@ -284,7 +298,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space and private room previews with personal-state preservation, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space and private room previews with personal-state preservation and membership-bound monotonic private read cursors, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error
