@@ -58,8 +58,20 @@ func durableControllerChild(ctx context.Context, s *gocql.Session) error {
 		return stop()
 	}
 	read, apply := databaseScanIO(s, rangeQuery, []any{int64(math.MinInt64), int64(math.MaxInt64)}, table)
+	receipts := 0
+	writeReceipt := apply
+	apply = func(ctx context.Context, row scanRow) (bool, error) {
+		applied, err := writeReceipt(ctx, row)
+		if applied && err == nil {
+			receipts++
+		}
+		return applied, err
+	}
 	progress := &resolvingScanProgress{ownedScanProgress: p}
 	progress.attemptSave = func(ctx context.Context, old, next scanPosition) error {
+		if receipts == 0 {
+			return errors.New("checkpoint crash requires acknowledged source receipts")
+		}
 		id, err := gocql.RandomUUID()
 		if err != nil {
 			return err
