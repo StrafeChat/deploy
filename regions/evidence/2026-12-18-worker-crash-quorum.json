@@ -1,0 +1,157 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "0c38899d2f7509be3c6dfd257e163c39088b28c1",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50202153188",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50202151816",
+  "production_changed": false,
+  "range_faults": {
+    "owned_worker_killed_with_sigkill": true,
+    "crash_before_checkpoint_kept_position": true,
+    "post_crash_page_new_effects": 0,
+    "source_page_refused_without_quorum": true,
+    "progress_read_refused_without_quorum": true,
+    "checkpoint_refused_without_quorum": true,
+    "handoff_refused_without_quorum": true,
+    "restored_owner_epoch_and_position_unchanged": true,
+    "dead_worker_identity_refused_after_recovery": true,
+    "final_receipts": 37,
+    "completed_passes": 2,
+    "final_owner_epoch": 3,
+    "second_pass_new_effects": 0
+  },
+  "proof": [
+    "separate controller process starts and owns a child executable with its own Scylla session",
+    "child signals only after all first-page conditional receipts are acknowledged, then blocks before checkpoint",
+    "controller kills only that child, joins it and requires the OS SIGKILL exit status",
+    "authoritative progress remains unchanged after process death",
+    "controller session takes over at epoch two and repeats the interrupted page with zero new receipts",
+    "shell stops Dallas and Germany, and a surviving coordinator refuses a global QUORUM read",
+    "source page query, progress load, conditional checkpoint and conditional handoff each return availability errors",
+    "restoration includes a successful global QUORUM probe before controller continuation",
+    "controller rereads unchanged owner, epoch, revision, pass, contract and opaque page state; does not infer rollback from errors",
+    "post-outage handoff reaches epoch three; killed identity cannot load or save progress",
+    "two completed passes converge on thirty-seven acknowledged receipts; second pass adds nothing"
+  ],
+  "consistency": {
+    "source_receipts_and_progress": "global QUORUM",
+    "conditional_receipts_handoffs_and_checkpoints": "global SERIAL",
+    "schema_metadata": "ONE for local source UUID only"
+  },
+  "parent_rehearsal": {
+    "range_scan": {
+      "ranges": 4,
+      "source_rows": 37,
+      "committed_pages": 30,
+      "competing_handoff_winners": 1,
+      "takeover_page_new_effects": 0,
+      "other_ranges_finish_while_hot_range_pending": true,
+      "old_worker_refused_after_handoff": true,
+      "handoff_preserved_page_position": true,
+      "completed_passes_per_range": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "second_pass_new_effects": 0
+    },
+    "recurring_scan": {
+      "source_partitions": 12,
+      "committed_pages": 15,
+      "repeated_page_new_effects": 0,
+      "first_pass_receipts": 12,
+      "second_pass_new_effects": 1,
+      "third_pass_new_effects": 0,
+      "completed_passes": 3,
+      "effect_before_progress_failure_kept_cursor": true,
+      "stale_worker_progress_refused": true,
+      "incompatible_cursor_refused": true,
+      "row_behind_cursor_repaired_next_pass": true
+    },
+    "paused_writer": {
+      "captured_timestamp": "2026-12-18T01:40:39.753992124Z",
+      "cursor_before_late_write": "0abfe1c9-fa84-11f1-8080-808080808080",
+      "late_cdc_position": "07bb5250-fa84-11f1-d0fb-7d32793aaebb",
+      "acknowledged_base_row_present": true,
+      "missed_by_forward_cdc_reader": true,
+      "first_repair_new_receipts": 1,
+      "second_repair_new_receipts": 0,
+      "logical_receipts_applied": {
+        "after-repair": 1,
+        "anchor": 1,
+        "fence": 1,
+        "late": 1
+      },
+      "cdc_callbacks": {
+        "paused-after-late-fence": 1,
+        "paused-after-repair": 1,
+        "paused-anchor": 1
+      }
+    },
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "quorum_loss": {
+      "reader_poll_authority_failures": 5796,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 30980,
+      "confirmed_checkpoints_after_fenced_interval": 30980,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "checkpointing": {
+      "confirmed_total": 39173,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1807756,
+      "empty_coalesced": 1768591,
+      "empty_interval_seconds": 5,
+      "empty_saved": 39165,
+      "handled_saved": 8
+    }
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "explicit controller takeover; no automatic failure detector, elapsed-time lease or production worker service",
+    "replacement replay runs in controller process using its independent existing session, not a newly spawned replacement process",
+    "complete quorum unavailability after both data nodes stopped; not a lost response after proposal/commit, one-way partition or ambiguous-commit certification",
+    "restored unchanged state is observed in this controlled scenario, not a general claim that failed writes roll back",
+    "Scylla crash mid-Paxos, disk loss, backup restore and WAN faults remain open",
+    "progress ownership does not fence external effects; immutable conditional receipts themselves are synthetic effects",
+    "durable scheduling, fairness across recurring passes, failed-range isolation and production takeover policy remain open",
+    "application authorization, edits/deletes, retention, publisher integration and READY remain gated",
+    "single-host synthetic datacenters; no production changes or additional hosts"
+  ]
+}

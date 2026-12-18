@@ -249,3 +249,12 @@ replicas. Source reads, progress reads, checkpoints and handoffs must refuse wit
 After restoration, owner and saved position are reread before continuation; two passes must
 converge without duplicate receipts. See [the fault protocol and limits](EVENT_DELIVERY.md#worker-process-death-and-ownership-quorum-loss-rehearsal).
 Automatic takeover and ambiguous commits are not certified by this phase.
+
+
+The [worker crash/quorum run](https://github.com/StrafeChat/deploy/actions/runs/50202153188)
+passed at `0c38899d2f7509be3c6dfd257e163c39088b28c1`: real owned-child SIGKILL, idempotent
+page recovery, refusal of all four operations without quorum, verified unchanged state
+after restoration, and thirty-seven receipts after two passes. See
+[results and limits](evidence/2026-12-18-worker-crash-quorum.json). Next is recovery when a
+handoff or checkpoint may commit but its acknowledgement is lost; automatic takeover,
+restartable scheduling and application delivery remain gated. Production is unchanged.

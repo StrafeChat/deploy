@@ -669,3 +669,22 @@ automatic failure detection, restartable scheduling, fairness across repeated pa
 an operational takeover policy remain open. Progress fencing still does not fence external
 side effects; receipts are the synthetic effects. Application authorization, edits/deletes,
 retention and publisher integration remain gated. Production remains unchanged.
+
+
+[The process-crash and ownership-quorum run](https://github.com/StrafeChat/deploy/actions/runs/50202153188)
+passed at deploy `0c38899d2f7509be3c6dfd257e163c39088b28c1`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50202151816).
+The child exited from SIGKILL, its unsaved page replay added zero receipts, and all four
+source/progress/handoff operations refused without quorum. After restoration, the saved
+owner/epoch and cursor fields were unchanged. A subsequent explicit handoff reached epoch
+three; the killed identity could neither load nor save progress. Two complete passes
+converged on thirty-seven receipts, with no new receipts in pass two.
+
+[Recorded evidence](evidence/2026-12-18-worker-crash-quorum.json) includes the earlier fault
+phases, which also passed in this run. Local race tests/vet passed. Replacement execution
+uses the controller's independent session; no memory or session from the killed worker is
+reused. This run proves neither general rollback on failure nor safe recovery from a lost
+commit acknowledgement. The next protocol gate is ambiguous handoff/checkpoint outcomes:
+reread durable identity and position to decide whether an uncertain transition committed,
+without blind retries or unconditional cursor/owner resets. Restartable scheduling and an
+operational takeover policy still follow. Production remains unchanged.
