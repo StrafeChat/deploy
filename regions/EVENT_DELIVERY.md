@@ -819,3 +819,32 @@ limits. Next is durable task discovery and restartable scheduling, including sta
 with no pending plan and tasks awaiting recovery, rather than relying on the fixture's
 known task list. Concurrent recovery and stage/retirement faults still need explicit tests.
 Production remains unchanged; no application publisher or live schema has been altered.
+
+## Database-discovered jobs and restartable finite scheduling
+
+The synthetic range progress row also stores immutable campaign metadata: group UUID,
+version, source-table UUID, inclusive token bounds and target pass count. A manually paged
+QUORUM scan discovers task identifiers by group; SERIAL reads then load each authoritative
+row and its pending/completed plan. Before any recovery or source effects, validation requires
+unique tasks, one compatible contract and an exact, nonoverlapping full-ring cover. Discovery
+is bounded to 128 rows/pages and 16 campaign tasks; source scheduling has 128 page turns.
+Missing, incompatible or oversized campaigns stop without resetting cursors. These are
+fixture limits, not a production job registry or scalable polling design.
+
+Each startup recovers stored plans, then chooses unfinished work by persisted revision
+(with task id as a stable tie-breaker). An explicit, planned ownership handoff claims a task
+once per process; subsequently losing that owner stops the process. A completed finite
+campaign causes no claims, progress writes or source effects. The rehearsal seeds four
+random task ids: stable unfinished, pending checkpoint, completed-but-unacknowledged
+checkpoint and already finished. One fresh scheduler receives only the group id, discovers
+all four, recovers both plans and commits a page before its own child process is SIGKILLed.
+Another executable/session discovers and finishes the campaign. A third invocation must be
+a no-op, and the initially finished task must remain byte-for-byte unchanged in progress.
+All thirty-seven source rows must have one immutable receipt.
+
+Campaign configuration is frozen during this test. Discovery is not a snapshot; dynamic
+membership/configuration changes, continuous campaign renewal, fair scheduling under
+repeated crashes, concurrent schedulers and unattended owner-death detection remain open.
+Replacement startup is operator-controlled after the old process is known dead. This does
+not authorize automatic takeover on a timeout. Source content, production schema,
+application delivery and live infrastructure remain unchanged.

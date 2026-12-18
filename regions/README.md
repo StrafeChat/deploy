@@ -298,3 +298,13 @@ no second-pass effects; stored plans were retired and stale replays refused. See
 [results and scope](evidence/2026-12-18-durable-controller-plans.json). Next is finding and
 scheduling unfinished jobs after restart without a hardcoded fixture task list. Production,
 application mutation journals and automatic regional takeover remain unchanged/unimplemented.
+
+## Restartable job discovery rehearsal
+
+The scheduler phase discovers random task ids from canonical fixture metadata, validates
+full-ring coverage, resolves mixed pending/completed plans and schedules unfinished scans
+using persisted revisions. It kills its own scheduler after a committed page, starts a fresh
+replacement with only the group id and verifies a completed campaign restarts as a no-op.
+See [protocol and limits](EVENT_DELIVERY.md#database-discovered-jobs-and-restartable-finite-scheduling).
+This is a frozen finite fixture campaign with explicit recovery startup; automatic regional
+takeover and production application delivery remain gated.

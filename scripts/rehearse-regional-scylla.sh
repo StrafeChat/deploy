@@ -283,6 +283,12 @@ else
   cat "$work/durable-plans.jsonl"; exit 1
 fi
 record 'durable_plans_recovered_by_fresh_processes_after_controller_sigkill'
+if docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=scheduler -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/scheduler.jsonl" 2>&1; then
+  cat "$work/scheduler.jsonl"
+else
+  cat "$work/scheduler.jsonl"; exit 1
+fi
+record 'scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null
