@@ -254,7 +254,7 @@ try {
   const group=await must(D,alice.token,'POST','/rooms',{recipient_ids:[bob.id],name:'Private recovery group'})
   check(group.e2ee_enabled===true,'group PM encryption default remains enabled')
   await send(D,alice,group.id,{ciphertext:'OPAQUE-GROUP-PM',sender_device_id:'1'})
-  await must(D,alice.token,'DELETE',`/rooms/${group.id}/participants/${bob.id}`)
+  await must(G,bob.token,'DELETE',`/rooms/${group.id}/participants/${bob.id}`)
   sweep(ids.GERMANY_API)
   check(!(await privateList(G,bob)).some(r=>String(r.id)===String(group.id)),'recovery does not restore removed group PM membership')
   check((await req(G,bob.token,'GET',`/rooms/${group.id}/messages`)).status===403,'removed group PM member cannot fetch recovered history')
