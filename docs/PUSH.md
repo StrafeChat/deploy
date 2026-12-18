@@ -325,6 +325,25 @@ In a space room or thread, `a.n` and `a.av` and the `@name` mentions in `b` are 
 space nickname and space avatar where they have set one; PMs, group PMs and calls always
 show the global profile.
 
+Read-cleanup producers append the job and consume the room's "notification showing"
+marker in one Redis Lua script. Insertion runs first: a failed stream append must leave
+the marker available for a later attempt. Redis scripts do not roll back earlier writes
+on an error. A lost reply after successful enqueue can be retried without duplicating the
+job, unless another notification has since established a new showing marker. Concurrent
+cleanup producers consume a given marker once. The job retains the exact read-up-to ID;
+no message body is added. The producer returns queue errors to its caller while existing
+request paths remain best-effort.
+
+This is queue acceptance, not proof of delivery or notification removal. Stream trimming,
+worker/provider failures, a crash before the producer runs, notification/read ordering and
+per-device rendering remain separate concerns. The regional read-state marker currently
+certifies gateway reload publication only; its recovery command does not enqueue delayed
+phone cleanup. Extending it is gated on client handling: the inspected native iOS renderer
+removes the whole room group for a read push, whereas Android filters messages against the
+read-up-to ID. Delayed cleanup must not be enabled until newer unread notifications are
+protected and that behavior has been tested on devices.
+
+
 ### Who is notified
 
 The instance mirrors what the web client does when it is open: never for your own message,

@@ -482,3 +482,48 @@ accounting and read-push/phone notification cleanup remain separate unfinished e
 successful event ordering and actual client merging remain uncertified. The other regional
 launch gates above still apply. Both flags remain off by default, the recovery command is
 explicitly invoked, and production is unchanged.
+
+
+## Read-push queue loss-window fix
+
+The next backend candidate makes `push.EnqueueRead` atomic at the existing Redis queue.
+Previously it deleted `push:sent:<user>:<room>` before appending to `push:jobs`. An API death
+or failed stream append between those operations lost the only hint that cleanup was
+needed. A single Lua script now checks the showing marker, appends first, then consumes
+it. Append failure retains the marker; a lost response after the script commits can be
+retried without duplicating a job, unless another delivery has established a new marker.
+This uses the existing queue and payload, not a new notification system or message copy.
+
+Four real-Redis tests cover failed append/retry, reply loss after actual enqueue, 32
+concurrent producers, and invalid-cursor rejection without consuming a marker. The full
+push suite runs against a fresh owned Redis database with AOF/appendfsync always and
+noeviction. The exact large read ID survives queue serialization. No migration is added.
+
+This deliberately stops at queue acceptance. The current regional read marker and
+`reconcile-reads` continue to cover gateway publication only; delayed phone cleanup is
+not added to that recovery pass. Code inspection of the current native clients found
+that Android filters notifications by read message ID but iOS removes a whole room group.
+That iOS behavior and notification-arrival ordering must be fixed and device-tested before
+replaying old cleanup jobs. The boolean showing marker also does not encode the newest
+unread message. No actual phone-delivery certification, automatic retry scheduler, producer
+crash-before-enqueue recovery, or mention accounting is claimed. Production is unchanged.
+
+
+## Read-push atomic enqueue verified
+
+Equinox `f7854d88c39017c0a3e3c66b109421d0848402fb` passed local build, vet, the full
+Go suite and the relevant race checks. All **49 push test groups** passed with the race
+detector against a fresh owned Redis 7 container using AOF/appendfsync always/noeviction.
+The four new fault cases verify a failed stream append retains the marker, a lost response
+after actual enqueue does not duplicate on retry, 32 simultaneous producers consume one
+marker once, and invalid cursors leave pending cleanup intact. Large message IDs retain
+full precision. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50329867530)
+and [115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50329867549)
+passed. See [evidence](evidence/2026-12-18-read-push-atomic-enqueue.json).
+
+The prior 87-assertion regional app run remains the last full regional rehearsal, at its
+recorded source revision; this queue-only change was tested through live Redis and backend
+CI rather than claiming a new regional app run. No migrations, production settings, flags,
+mobile files or automatic retry behavior changed. The next phone-cleanup gate is iOS
+read-up-to filtering and device verification, before adding delayed cleanup to regional
+recovery. Mention accounting and other launch gates remain open.

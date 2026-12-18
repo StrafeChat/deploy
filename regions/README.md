@@ -569,3 +569,16 @@ Migration 069 is additive and required before opting in across all writers/gatew
 flags remain off by default; no automatic worker or production setting changed. Mention
 accounting, read push cleanup, client ordering and the remaining regional launch gates are
 still open.
+
+
+## Read-push atomic enqueue verified
+
+Cleanup job insertion and showing-marker consumption now use one Redis script. All 49
+Redis-backed push test groups, backend CI and 115 federation privacy checks passed.
+See [the queue contract and limits](APP_RECOVERY.md#read-push-queue-loss-window-fix)
+and [evidence](evidence/2026-12-18-read-push-atomic-enqueue.json).
+
+Automatic delayed phone cleanup remains gated: the inspected iOS implementation removes
+the whole room notification group and must protect newer unread notifications first.
+The existing regional recovery command still covers gateway reloads only. No production
+or mobile changes were made.
