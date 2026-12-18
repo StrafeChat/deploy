@@ -22,16 +22,8 @@ type planRaceResult struct {
 	Fenced bool `json:"fenced"`
 }
 
-func newHandoffPlan(task int, before ownedSnapshot, owner string) (durablePlan, error) {
-	id, err := gocql.RandomUUID()
-	if err != nil {
-		return durablePlan{}, err
-	}
-	p := &ownedScanProgress{task: task, owner: before.Owner, epoch: before.Epoch, contract: before.Position.Contract}
-	return durablePlan{Version: 1, Task: task, ID: id.String(), Transition: handoffTransition(p, before.Position, owner)}, nil
-}
 func samePlanRow(a, b durablePlanRow) bool {
-	return sameOwnedSnapshot(a.Snapshot, b.Snapshot) && a.PendingID == b.PendingID && a.CompletedID == b.CompletedID && bytes.Equal(a.Pending, b.Pending) && bytes.Equal(a.Completed, b.Completed)
+	return sameOwnedSnapshot(a.Snapshot, b.Snapshot) && a.PendingID == b.PendingID && a.CompletedID == b.CompletedID && bytes.Equal(a.Pending, b.Pending) && bytes.Equal(a.Completed, b.Completed) && a.GrantID == b.GrantID && bytes.Equal(a.Grant, b.Grant)
 }
 func seedPlanFaultTask(ctx context.Context, s *gocql.Session, task int) (durablePlanRow, error) {
 	applied, err := s.Query("INSERT INTO regional_fixture.range_progress (task,revision,pass,state,contract,owner,epoch) VALUES (?,0,0,?,?,'initial-worker',1) IF NOT EXISTS", task, []byte{}, planFaultContract).WithContext(ctx).MapScanCAS(map[string]any{})

@@ -330,6 +330,13 @@ fi
 record 'competing_plan_stage_commit_retire_and_recovery_processes_have_one_winner'
 record 'lost_plan_stage_and_retirement_replies_preserve_exact_authoritative_recovery'
 record 'plan_stage_and_retirement_refuse_without_quorum_then_recover_exact_state'
+if docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=grants -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/takeover-grants.jsonl" 2>&1; then
+  cat "$work/takeover-grants.jsonl"
+else
+  cat "$work/takeover-grants.jsonl"; exit 1
+fi
+record 'one_use_takeover_grants_fence_competing_starts_and_unauthorized_restarts'
+record 'four_scheduler_sigkills_preserve_bounded_range_turns_then_authorized_resume'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null

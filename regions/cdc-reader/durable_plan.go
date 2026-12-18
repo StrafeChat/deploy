@@ -22,6 +22,8 @@ type durablePlanRow struct {
 	Snapshot               ownedSnapshot
 	PendingID, CompletedID string
 	Pending, Completed     []byte
+	GrantID                string
+	Grant                  []byte
 }
 
 func validatePlan(p durablePlan, task int, contract string) error {
@@ -62,7 +64,7 @@ func decodePlan(b []byte, task int, contract string) (durablePlan, error) {
 }
 func readPlanRow(ctx context.Context, s *gocql.Session, task int) (durablePlanRow, error) {
 	var r durablePlanRow
-	err := s.Query("SELECT revision,pass,state,contract,owner,epoch,pending_id,pending_plan,completed_id,completed_plan FROM regional_fixture.range_progress WHERE task=?", task).Consistency(gocql.Serial).WithContext(ctx).Scan(&r.Snapshot.Position.Revision, &r.Snapshot.Position.Pass, &r.Snapshot.Position.State, &r.Snapshot.Position.Contract, &r.Snapshot.Owner, &r.Snapshot.Epoch, &r.PendingID, &r.Pending, &r.CompletedID, &r.Completed)
+	err := s.Query("SELECT revision,pass,state,contract,owner,epoch,pending_id,pending_plan,completed_id,completed_plan,grant_id,grant_body FROM regional_fixture.range_progress WHERE task=?", task).Consistency(gocql.Serial).WithContext(ctx).Scan(&r.Snapshot.Position.Revision, &r.Snapshot.Position.Pass, &r.Snapshot.Position.State, &r.Snapshot.Position.Contract, &r.Snapshot.Owner, &r.Snapshot.Epoch, &r.PendingID, &r.Pending, &r.CompletedID, &r.Completed, &r.GrantID, &r.Grant)
 	return r, err
 }
 func stagePlan(ctx context.Context, s *gocql.Session, p durablePlan) error {
@@ -71,7 +73,7 @@ func stagePlan(ctx context.Context, s *gocql.Session, p durablePlan) error {
 		return err
 	}
 	b := p.Transition.Before
-	applied, err := s.Query("UPDATE regional_fixture.range_progress SET pending_id=?,pending_plan=? WHERE task=? IF revision=? AND owner=? AND epoch=? AND contract=? AND pending_id=null AND completed_id=null", p.ID, body, p.Task, b.Position.Revision, b.Owner, b.Epoch, b.Position.Contract).WithContext(ctx).MapScanCAS(map[string]any{})
+	applied, err := s.Query("UPDATE regional_fixture.range_progress SET pending_id=?,pending_plan=? WHERE task=? IF revision=? AND owner=? AND epoch=? AND contract=? AND pending_id=null AND completed_id=null AND grant_id=null", p.ID, body, p.Task, b.Position.Revision, b.Owner, b.Epoch, b.Position.Contract).WithContext(ctx).MapScanCAS(map[string]any{})
 	if err != nil {
 		return err
 	}
@@ -111,6 +113,9 @@ func retirePlan(ctx context.Context, s *gocql.Session, p durablePlan) error {
 func storedPlan(row durablePlanRow, task int, contract string) (durablePlan, bool, error) {
 	if row.Snapshot.Position.Contract != contract {
 		return durablePlan{}, false, errors.New("source query contract changed")
+	}
+	if row.GrantID != "" || len(row.Grant) > 0 {
+		return durablePlan{}, false, errors.New("grant cannot coexist with recovery plan")
 	}
 	pending := row.PendingID != ""
 	if pending && (row.CompletedID != "" || len(row.Completed) > 0) || !pending && len(row.Pending) > 0 {
@@ -205,4 +210,13 @@ func durableFixtureContract(ctx context.Context, s *gocql.Session, task int) (st
 	}
 	table := fmt.Sprintf("regional_fixture.durable_effects_%d", task)
 	return fmt.Sprintf("durable-v1|protocol=4|page=%d|%s|%s|full-int64|%s", scanPageSize, id, rangeQuery, table), table, nil
+}
+
+func newHandoffPlan(task int, before ownedSnapshot, owner string) (durablePlan, error) {
+	id, err := gocql.RandomUUID()
+	if err != nil {
+		return durablePlan{}, err
+	}
+	p := &ownedScanProgress{task: task, owner: before.Owner, epoch: before.Epoch, contract: before.Position.Contract}
+	return durablePlan{Version: 1, Task: task, ID: id.String(), Transition: handoffTransition(p, before.Position, owner)}, nil
 }

@@ -116,7 +116,7 @@ func rangeRehearsal(parent context.Context, session *gocql.Session) (*rangeEvide
 	ctx, cancel := context.WithTimeout(parent, 45*time.Second)
 	defer cancel()
 	for _, q := range []string{
-		"CREATE TABLE regional_fixture.range_progress (task int PRIMARY KEY,revision bigint,pass bigint,state blob,contract text,owner text,epoch bigint,pending_id text,pending_plan blob,completed_id text,completed_plan blob,job_group text,job_version int,job_lower bigint,job_upper bigint,job_source text,job_target bigint)",
+		"CREATE TABLE regional_fixture.range_progress (task int PRIMARY KEY,revision bigint,pass bigint,state blob,contract text,owner text,epoch bigint,pending_id text,pending_plan blob,completed_id text,completed_plan blob,grant_id text,grant_body blob,job_group text,job_version int,job_lower bigint,job_upper bigint,job_source text,job_target bigint)",
 		"CREATE TABLE regional_fixture.range_effects (scope text,operation text,value text,PRIMARY KEY(scope,operation))",
 	} {
 		if err := session.Query(q).WithContext(ctx).Exec(); err != nil {

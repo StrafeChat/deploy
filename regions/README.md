@@ -342,3 +342,14 @@ Next is defining and testing scheduler takeover authority and bounded scheduling
 competing startup/repeated failures; these operation-level races alone do not authorize
 automatic regional takeover. Application delivery and the remaining launch gates still apply.
 Production is unchanged.
+
+## One-use scheduler takeover grants
+
+The grant fixture narrows restart authority to a persisted one-use grant for an exact job
+state. Consuming it atomically stores the existing recoverable handoff plan. Competing
+starts and stale grant replays must fail safely; four acknowledged-page scheduler crashes
+must serve all four ranges before reclaim. Ungranted restart cannot change progress, and
+explicit grant renewal follows confirmed process death before finishing the campaign.
+See [authority rules and limits](EVENT_DELIVERY.md#one-use-scheduler-takeover-authority).
+This prepares a safe authorization boundary; automatic failure detection and production
+regional takeover are not enabled.

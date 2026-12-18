@@ -908,3 +908,43 @@ and configuration/image CI passed. [Recorded results and limits](evidence/2026-1
 distinguish adapter reply suppression from actual quorum unavailability. Scheduler-level
 takeover authority, arbitrary competing startup and repeated-failure scheduling remain
 open, alongside application delivery. No production topology or schema was changed.
+
+## One-use scheduler takeover authority
+
+The grant scheduler uses the existing discovery, revision-based turns and durable plan
+recovery engine, with a narrower claim policy. A bounded, strictly decoded grant occupies
+the same progress row as the cursor. It binds a fresh UUID, task, source-query contract and
+all fields of the observed owner/epoch/revision/pass/paging state. The fixture issues grants
+only for stable unfinished tasks after it has quiesced their old workers. A missed heartbeat,
+clock deadline or network timeout never creates authority. Grant issuance is not exposed as
+a production API or automatic failure detector.
+
+A single global SERIAL LWT consumes the exact grant and stores the exact pending handoff
+plan atomically. The claimant's fresh process identity goes into that plan, which then uses
+the existing commit/retire protocol. No grant is reusable if the process fails after
+consumption; the pending plan remains recoverable. A different process may finish that
+stored transition, but does not thereby become the new owner. It still needs its own fresh
+grant before scanning as a replacement. Ordinary planned checkpoints cannot stage while a
+grant is outstanding. Raw legacy fixture writers must not be mixed into granted jobs.
+
+The `grants` rehearsal creates four full-ring range jobs and grants each once. Two scheduler
+executables are held after observing the same first job, then race its grant. One must commit
+one page; the other must refuse with zero pages. The winner is SIGKILLed and joined. Three
+further scheduler executables each commit one page before SIGKILL. Persisted revision-based
+selection must serve four distinct ranges before any reclaim, and every job must show one
+consumed grant, one handoff and one saved page. A stale observed grant replay must fail.
+A fifth fresh startup, without renewed grants, must refuse with every job byte-for-byte
+unchanged. The controller then explicitly renews grants after all old workers are confirmed
+dead. A fresh process must finish all four jobs at epoch three, and a completed restart must
+be a no-op. Finished jobs refuse new grants. Earlier discovery and fault fixtures retain
+their explicitly quiesced-controller claim policy; both policies share the same engine.
+
+This is per-task authority, not a campaign-wide leader election. Arbitrarily timed starters
+can claim different granted tasks or conservatively stop one another while recovering a
+plan; uninterrupted scheduling/liveness for that case is not certified. The four crash points
+are after acknowledged pages, not arbitrary points in every operation. Fairness under
+unbounded repeated crashes, grant consumption/issuance wire faults, proof of remote process
+quiescence, grant revocation and unattended region failure detection remain open. Replayed
+source effects are only immutable idempotent fixture receipts; no lease or grant can by
+itself fence an arbitrary external effect. Production schema, publishers and topology are
+unchanged.

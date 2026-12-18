@@ -28,7 +28,7 @@ func scheduledContract(j scheduledJob) string {
 func readScheduledJob(ctx context.Context, s *gocql.Session, task int) (scheduledJob, error) {
 	j := scheduledJob{Task: task}
 	r := &j.Row
-	err := s.Query("SELECT job_group,job_version,job_lower,job_upper,job_source,job_target,revision,pass,state,contract,owner,epoch,pending_id,pending_plan,completed_id,completed_plan FROM regional_fixture.range_progress WHERE task=?", task).Consistency(gocql.Serial).WithContext(ctx).Scan(&j.Group, &j.Version, &j.Lower, &j.Upper, &j.Source, &j.Target, &r.Snapshot.Position.Revision, &r.Snapshot.Position.Pass, &r.Snapshot.Position.State, &r.Snapshot.Position.Contract, &r.Snapshot.Owner, &r.Snapshot.Epoch, &r.PendingID, &r.Pending, &r.CompletedID, &r.Completed)
+	err := s.Query("SELECT job_group,job_version,job_lower,job_upper,job_source,job_target,revision,pass,state,contract,owner,epoch,pending_id,pending_plan,completed_id,completed_plan,grant_id,grant_body FROM regional_fixture.range_progress WHERE task=?", task).Consistency(gocql.Serial).WithContext(ctx).Scan(&j.Group, &j.Version, &j.Lower, &j.Upper, &j.Source, &j.Target, &r.Snapshot.Position.Revision, &r.Snapshot.Position.Pass, &r.Snapshot.Position.State, &r.Snapshot.Position.Contract, &r.Snapshot.Owner, &r.Snapshot.Epoch, &r.PendingID, &r.Pending, &r.CompletedID, &r.Completed, &r.GrantID, &r.Grant)
 	return j, err
 }
 func validateScheduledGroup(jobs []scheduledJob, group, source string) error {
@@ -49,6 +49,11 @@ func validateScheduledGroup(jobs []scheduledJob, group, source string) error {
 		seen[j.Task] = true
 		if j.Row.Snapshot.Position.Contract != scheduledContract(j) || j.Row.Snapshot.Position.Revision < 0 || j.Row.Snapshot.Position.Pass < 0 || j.Row.Snapshot.Position.Pass > j.Target || j.Row.Snapshot.Owner == "" || j.Row.Snapshot.Epoch < 1 {
 			return errors.New("job metadata does not match durable progress")
+		}
+		if hasGrant(j.Row) {
+			if _, err := observedGrant(j); err != nil {
+				return err
+			}
 		}
 		if i == 0 && j.Lower != math.MinInt64 || i == len(ordered)-1 && j.Upper != math.MaxInt64 {
 			return errors.New("scheduled group omits ring endpoints")
@@ -140,7 +145,35 @@ type schedulerResult struct {
 	Finished           int `json:"finished_jobs"`
 }
 
+type scheduledClaim func(context.Context, *gocql.Session, scheduledJob, string) (*ownedScanProgress, error)
+
+// The original discovery fixture explicitly quiesces all old workers. New grant
+// tests use the same scheduling engine with narrower, persisted per-task authority.
 func runScheduledGroup(ctx context.Context, s *gocql.Session, group string, afterPage func(schedulerResult) error) (schedulerResult, error) {
+	return runScheduledGroupWithClaim(ctx, s, group, afterPage, claimQuiescedFixtureTask)
+}
+func claimQuiescedFixtureTask(ctx context.Context, s *gocql.Session, j scheduledJob, owner string) (*ownedScanProgress, error) {
+	snap := j.Row.Snapshot
+	p := &ownedScanProgress{session: s, task: j.Task, contract: scheduledContract(j), owner: snap.Owner, epoch: snap.Epoch}
+	id, err := gocql.RandomUUID()
+	if err != nil {
+		return nil, err
+	}
+	plan := durablePlan{Version: 1, Task: j.Task, ID: id.String(), Transition: handoffTransition(p, snap.Position, owner)}
+	if err := stagePlan(ctx, s, plan); err != nil {
+		return nil, err
+	}
+	if err := commitPlan(ctx, s, plan); err != nil {
+		return nil, err
+	}
+	if _, _, err := recoverPlan(ctx, s, j.Task, p.contract); err != nil {
+		return nil, err
+	}
+	p.owner = owner
+	p.epoch++
+	return p, nil
+}
+func runScheduledGroupWithClaim(ctx context.Context, s *gocql.Session, group string, afterPage func(schedulerResult) error, claim scheduledClaim) (schedulerResult, error) {
 	var result schedulerResult
 	var sourceID gocql.UUID
 	if err := s.Query("SELECT id FROM system_schema.tables WHERE keyspace_name='regional_fixture' AND table_name='scan_source'").Consistency(gocql.One).WithContext(ctx).Scan(&sourceID); err != nil {
@@ -195,22 +228,10 @@ func runScheduledGroup(ctx context.Context, s *gocql.Session, group string, afte
 			if claimed[j.Task] {
 				return result, errScanOwner
 			}
-			id, err := gocql.RandomUUID()
+			p, err = claim(ctx, s, j, owner)
 			if err != nil {
 				return result, err
 			}
-			plan := durablePlan{Version: 1, Task: j.Task, ID: id.String(), Transition: handoffTransition(p, snap.Position, owner)}
-			if err := stagePlan(ctx, s, plan); err != nil {
-				return result, err
-			}
-			if err := commitPlan(ctx, s, plan); err != nil {
-				return result, err
-			}
-			if _, _, err := recoverPlan(ctx, s, j.Task, p.contract); err != nil {
-				return result, err
-			}
-			p.owner = owner
-			p.epoch++
 		}
 		claimed[j.Task] = true
 		read, apply := databaseScanIO(s, rangeQuery, []any{j.Lower, j.Upper}, scheduledEffects)
