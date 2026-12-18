@@ -567,3 +567,49 @@ and their scope. Production remains unchanged. Next comes bounded token-range sc
 and recovery under competing/failed workers, with fair recurring coverage. Immutable
 receipt convergence is still only one building block: application edits/deletes, retention,
 authorization, existing publisher integration and READY require complete protocols.
+
+## Bounded token-range turns and explicit worker handoff
+
+`REGIONAL_RANGES=1` extends the same isolated immutable source fixture. Four fixed,
+non-overlapping inclusive ranges cover the entire signed 64-bit token domain, including
+both endpoints. Each task binds its opaque page state to the exact query, bounds, source
+table UUID, protocol and page setting. It reuses the preceding bounded page/effect-before-
+progress implementation; receipt identity remains the full `(scope, operation)` key.
+Token range behavior is described in Scylla's
+[token function documentation](https://docs.scylladb.com/manual/stable/cql/functions.html).
+
+A sequential round gives each unfinished range one page turn; completed ranges wait until
+all ranges are scheduled for the next target pass. Twenty-four extra rows in one partition
+make a deliberately hot range. After five rounds, the other ranges must have completed
+pass one while the hot range is still pending. This proves bounded page turns in a small
+fixture, not latency fairness: one slow query still occupies its timeout, and page row caps
+do not bound large payload bytes. Parallelism, adaptive ranges, durable scheduling across
+controller restart and measured load remain open.
+
+Each range has its own Scylla progress row with owner identity, epoch and revision. All
+initialization, handoffs and progress writes are conditional, using global SERIAL with
+QUORUM acknowledgements. A handoff compares the observed owner/epoch/revision/contract,
+changes owner, increments epoch and revision, and preserves the page state and pass.
+Checkpoint writes compare that identity as well as revision. Old workers refuse a load
+with a different owner/epoch; an already-running page cannot commit its checkpoint after
+handoff. There is no TTL, client-clock lease, unconditional ownership write or Redis claim.
+Uncertain writes stop the attempt; a replacement must reread state, not assume a timeout
+means rollback. See Scylla's [conditional write semantics](https://docs.scylladb.com/manual/stable/features/lwt.html).
+
+The test controller pauses a worker after receipts and before its checkpoint. Two
+replacement goroutines race against the same observed ownership record; exactly one must
+win, and the other must receive the explicit ownership-conflict error. The old checkpoint
+must fail with that error. Reconstructed work under the winning identity starts at the
+unchanged page position and adds zero receipts when repeating the interrupted page. The
+old identity must also refuse later loads and saves. Two passes over all four ranges must
+converge on thirty-seven receipts, with no new receipts in pass two.
+
+This is **explicit test-controller takeover**, not an automatic failure detector, elapsed-
+time lease or production worker service. A stale worker may still finish idempotent receipt
+writes between a load and its refused checkpoint. Ownership of progress does not fence a
+push, counter or external side effect; the receipts themselves remain the synthetic
+effects. No application publisher is changed. Next gates include actual process death,
+quorum loss during handoff/progress, restartable scheduling, work/byte budgets and a safe
+operational takeover policy. Edits/deletes, retention and authorization before application
+delivery remain separate requirements. The phase has its own 45-second deadline within
+the existing nine-minute reader deadline; source CDC retention and production stay unchanged.

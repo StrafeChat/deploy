@@ -120,33 +120,7 @@ func newDatabaseReconciler(ctx context.Context, session *gocql.Session) (*reconc
 	}
 	p := &databaseScanProgress{session: session, contract: contract}
 	r := &reconciler{progress: p, contract: contract}
-	r.read = func(ctx context.Context, state []byte) (scanPage, error) {
-		iter := session.Query(scanQuery).WithContext(ctx).PageSize(scanPageSize).PageState(state).Iter()
-		page := scanPage{Next: bytes.Clone(iter.PageState())}
-		var row scanRow
-		for iter.Scan(&row.Scope, &row.Operation, &row.Value) {
-			page.Rows = append(page.Rows, row)
-			if len(page.Rows) > 16 {
-				_ = iter.Close()
-				return scanPage{}, errors.New("scan page row budget exceeded")
-			}
-		}
-		if err := iter.Close(); err != nil {
-			return scanPage{}, err
-		}
-		return page, nil
-	}
-	r.apply = func(ctx context.Context, row scanRow) (bool, error) {
-		previous := map[string]any{}
-		applied, err := session.Query("INSERT INTO regional_fixture.scan_effects (scope,operation,value) VALUES (?,?,?) IF NOT EXISTS", row.Scope, row.Operation, row.Value).WithContext(ctx).MapScanCAS(previous)
-		if err != nil {
-			return false, err
-		}
-		if !applied && previous["value"] != row.Value {
-			return false, errors.New("immutable scanned operation conflicts with existing receipt")
-		}
-		return applied, nil
-	}
+	r.read, r.apply = databaseScanIO(session, scanQuery, nil, "regional_fixture.scan_effects")
 	return r, nil
 }
 
@@ -316,4 +290,36 @@ func recurringScan(parent context.Context, session *gocql.Session) (*scanEvidenc
 	e.ContractMismatchRefused = true
 	log.Printf("recurring scan: discovered 12 partitions; resumed interrupted page; next pass repaired late row; third pass added nothing")
 	return e, nil
+}
+
+// Internal fixture queries and receipt table names only; never caller-controlled SQL.
+func databaseScanIO(session *gocql.Session, query string, args []any, receiptTable string) (func(context.Context, []byte) (scanPage, error), func(context.Context, scanRow) (bool, error)) {
+	read := func(ctx context.Context, state []byte) (scanPage, error) {
+		iter := session.Query(query, args...).WithContext(ctx).PageSize(scanPageSize).PageState(state).Iter()
+		page := scanPage{Next: bytes.Clone(iter.PageState())}
+		var row scanRow
+		for iter.Scan(&row.Scope, &row.Operation, &row.Value) {
+			page.Rows = append(page.Rows, row)
+			if len(page.Rows) > 16 {
+				_ = iter.Close()
+				return scanPage{}, errors.New("scan page row budget exceeded")
+			}
+		}
+		if err := iter.Close(); err != nil {
+			return scanPage{}, err
+		}
+		return page, nil
+	}
+	apply := func(ctx context.Context, row scanRow) (bool, error) {
+		previous := map[string]any{}
+		applied, err := session.Query("INSERT INTO "+receiptTable+" (scope,operation,value) VALUES (?,?,?) IF NOT EXISTS", row.Scope, row.Operation, row.Value).WithContext(ctx).MapScanCAS(previous)
+		if err != nil {
+			return false, err
+		}
+		if !applied && previous["value"] != row.Value {
+			return false, errors.New("immutable scanned operation conflicts with existing receipt")
+		}
+		return applied, nil
+	}
+	return read, apply
 }

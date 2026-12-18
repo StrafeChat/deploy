@@ -220,3 +220,13 @@ then zero new effects. The interrupted page replay also added zero new effects. 
 [recorded results and limits](evidence/2026-12-18-recurring-canonical-scan.json). The next scan
 milestone is bounded token-range scheduling and recovery under competing/failed workers,
 not enabling production application replay.
+
+## Bounded scan tasks and handoff rehearsal
+
+The optional `REGIONAL_RANGES=1` phase divides the immutable fixture into four complete
+fixed token ranges. Each gets one page per scheduling round and persists its own cursor,
+pass and owner epoch. The rehearsal races two explicit replacement claims after an
+interrupted page, fences the old worker's progress, resumes idempotently and checks that
+small ranges finish while a large partition is still being scanned. It then completes two
+passes over all ranges. See [the ownership contract and limits](EVENT_DELIVERY.md#bounded-token-range-turns-and-explicit-worker-handoff).
+This is a test-controller handoff, not an automatic regional recovery service.
