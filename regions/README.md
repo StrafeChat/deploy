@@ -415,3 +415,12 @@ All earlier fault phases passed. See [evidence and limits](evidence/2026-12-18-v
 Next is application-level message/event recovery in an isolated multi-region Strafe stack.
 Provider-specific remote fencing remains an infrastructure rollout gate. Production is
 unchanged; this remains preparation, not a completed regional deployment.
+
+## Actual application integration baseline
+
+The separate [regional app rehearsal](APP_RECOVERY.md) builds pinned real API and gateway
+binaries against a fresh three-DC application schema. It checks same-instance identity,
+message delivery, current create/edit/delete history after gateway transport interruption,
+permission revocation and either simulated region stopping. A single shared Redis remains
+an explicit dependency. This is canonical REST catch-up after reconnect; durable publication
+and full client encryption are not claimed by it. Production remains unchanged.

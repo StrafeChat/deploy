@@ -1,0 +1,39 @@
+name: Regional app rehearsal
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: StrafeChat/equinox
+          # Routing, authoritative sessions and opt-in room reconciliation candidate.
+          ref: 5d6944960ccc05048f63ff0e5ba6dda90a3d87af
+          path: _equinox
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: _equinox/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Allow AIO on this disposable runner
+        run: sudo sysctl -w fs.aio-max-nr=1048576
+      - name: Rehearse one instance across simulated regions
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: ./scripts/rehearse-regional-app.sh "$GITHUB_WORKSPACE/_equinox"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: regional-app-evidence
+          path: |
+            ${{ runner.temp }}/strafe-regional-app-*/*.log
+            ${{ runner.temp }}/strafe-regional-app-*/*.json
+            ${{ runner.temp }}/strafe-regional-app-*/*.txt
+          retention-days: 14

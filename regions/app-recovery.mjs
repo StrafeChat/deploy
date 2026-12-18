@@ -1,0 +1,177 @@
+// Same-instance real API/gateway baseline. Synthetic accounts only. No durable
+// publication/replay implementation or complete client E2EE certification.
+import fs from 'node:fs'
+import { execFileSync } from 'node:child_process'
+
+if (process.env.REGIONAL_APP_DISPOSABLE !== '1') throw new Error('Disposable app fixture required')
+const env = process.env
+const work = env.REGIONAL_APP_WORK
+const label = env.REGIONAL_APP_LABEL
+if (!label?.startsWith('strafe-regional-app-')) throw new Error('Invalid fixture label')
+const D = { api: env.REGIONAL_API_DALLAS, gw: env.REGIONAL_GATEWAY_DALLAS }
+const G = { api: env.REGIONAL_API_GERMANY, gw: env.REGIONAL_GATEWAY_GERMANY }
+const ids = Object.fromEntries(['DALLAS_DB','GERMANY_DB','DALLAS_API','GERMANY_API','DALLAS_GATEWAY','GERMANY_GATEWAY','REDIS'].map(key => [key, env['REGIONAL_CONTAINER_' + key]]))
+function docker(...args) { return execFileSync('docker', args, { encoding: 'utf8', timeout: 90000 }).trim() }
+for (const id of Object.values(ids)) {
+  if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Full immutable container ID required')
+  if (docker('inspect','--format','{{index .Config.Labels "strafe.regional-app"}}',id) !== label) throw new Error('Container outside owned fixture')
+}
+const parse = text => JSON.parse(text.replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"$2"'))
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const checks = []
+function check(condition, name) {
+  if (!condition) throw new Error(name)
+  checks.push(name); console.log('PASS ' + name)
+}
+async function req(region, token, method, path, body) {
+  const res = await fetch(region.api + path, { method, signal: AbortSignal.timeout(15000), headers: { 'Content-Type':'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) })
+  const text = await res.text()
+  let data
+  try { data = parse(text) } catch { data = null }
+  return { status: res.status, data }
+}
+async function must(region, token, method, path, body) {
+  const r = await req(region,token,method,path,body)
+  if (r.status >= 300) throw new Error(`${method} ${path} returned ${r.status}`)
+  return r.data
+}
+async function eventually(fn, label, ms=30000) {
+  const until = Date.now()+ms
+  while (Date.now()<until) {
+    if (await fn()) return
+    await sleep(150)
+  }
+  throw new Error('Timed out: ' + label)
+}
+async function account(region, username) {
+  const body = { email:username+'@example.com', username, password:'Regional-fixture-Password1!', date_of_birth:'2000-01-01T00:00:00Z' }
+  await must(region,null,'POST','/auth/register',body)
+  const auth = await must(region,null,'POST','/auth/login',{email:body.email,password:body.password})
+  if (!auth.token) throw new Error('No fixture session')
+  const me = await must(region,auth.token,'GET','/users/@me')
+  return { id:String(me.id), token:auth.token }
+}
+const sockets=[]
+async function connect(region,user,space) {
+  const ws = new WebSocket(region.gw+'?token='+encodeURIComponent(user.token))
+  const g = { ws, events:[], closed:false }
+  sockets.push(g)
+  g.ready = await new Promise((resolve,reject) => {
+    const timeout = setTimeout(()=>reject(new Error('Gateway READY timeout')),20000)
+    ws.onmessage = event => {
+      const p = parse(String(event.data))
+      if (p.op===4) { clearTimeout(timeout); resolve(p.d) }
+      if (p.op===3) g.events.push({type:p.d?.t||p.d?.type, data:p.d?.d??p.d?.data??p.d})
+    }
+    ws.onerror = () => { clearTimeout(timeout); reject(new Error('Fixture gateway error')) }
+    ws.onclose = () => { g.closed=true; clearInterval(g.heartbeat) }
+  })
+  g.heartbeat=setInterval(()=>{if (!g.closed) ws.send(JSON.stringify({op:0}))},10000)
+  g.subscribe = id => ws.send(JSON.stringify({op:1,d:{space_id:String(id)}}))
+  g.subscribe(space)
+  for (const room of g.ready.space_rooms?.[space]||[]) g.subscribe(room.id)
+  await sleep(300)
+  return g
+}
+const saw = (g,type,id) => g.events.some(e=>e.type===type && String(e.data?.id)===String(id))
+async function history(region,user,room) {
+  const body=await must(region,user.token,'GET',`/rooms/${room}/messages?limit=100`)
+  const rows=Array.isArray(body)?body:body?.messages
+  if (!Array.isArray(rows)) throw new Error('Unexpected message history shape')
+  return rows
+}
+let lastSend=0
+async function send(region,user,room,body) {
+  await sleep(Math.max(0,800-(Date.now()-lastSend)));lastSend=Date.now()
+  return must(region,user.token,'POST',`/rooms/${room}/messages`,body)
+}
+async function ready(region) {
+  const http=region.gw.replace('ws://','http://').replace('/events','/readyz')
+  await eventually(async()=>{try{return (await fetch(http,{signal:AbortSignal.timeout(2000)})).status===204}catch{return false}},'gateway recovery',60000)
+}
+let outcome
+try {
+  const identityD=await must(D,null,'GET','/.well-known/strafe')
+  const identityG=await must(G,null,'GET','/.well-known/strafe')
+  check(identityD.domain==='regional.test'&&identityG.domain===identityD.domain&&identityD.public_key&&identityD.public_key===identityG.public_key,'both regional APIs advertise the same instance domain and signing identity')
+  const alice=await account(D,'regional_alice')
+  const bob=await account(G,'regional_bob')
+  check(String((await must(G,alice.token,'GET','/users/@me')).id)===alice.id,'same account/session accepted through both regional APIs')
+  const space=await must(D,alice.token,'POST','/spaces',{name:'Regional app fixture'})
+  const sp=String(space.id)
+  const room=await must(D,alice.token,'POST',`/spaces/${sp}/rooms`,{name:'open',type:3})
+  const privateRoom=await must(D,alice.token,'POST',`/spaces/${sp}/rooms`,{name:'revoked-later',type:3})
+  const encrypted=await must(D,alice.token,'POST',`/spaces/${sp}/rooms`,{name:'encrypted',type:3,e2ee_enabled:true})
+  const invite=await must(D,alice.token,'POST',`/spaces/${sp}/invites`,{})
+  const joined=await must(G,bob.token,'POST',`/spaces/invites/${invite.code}/join`)
+  check(String(joined.id||joined.space?.id)===sp,'both APIs serve one Space id, not federated mirrors')
+  const pm=await must(D,alice.token,'POST','/rooms',{recipient_id:bob.id})
+  check(pm.e2ee_enabled===true,'PM encryption remains enabled by default')
+  let gd=await connect(D,alice,sp)
+  let gg=await connect(G,bob,sp)
+  const original=await send(D,alice,room.id,{plaintext:'before edit'})
+  const removed=await send(G,alice,room.id,{plaintext:'deleted while offline'})
+  await eventually(()=>saw(gg,'MESSAGE_CREATE',original.id),'cross-region MESSAGE_CREATE')
+  await eventually(()=>saw(gd,'MESSAGE_CREATE',removed.id),'reverse-region MESSAGE_CREATE')
+  check(true,'real message writes reach both regional gateways')
+  const secret=await send(D,alice,privateRoom.id,{plaintext:'visible before revocation'})
+  await eventually(()=>saw(gg,'MESSAGE_CREATE',secret.id),'initial private-room membership')
+  const cipher='OPAQUE-CIPHERTEXT-FIXTURE'
+  const encryptedMessage=await send(G,alice,encrypted.id,{ciphertext:cipher,plaintext:'MUST-NOT-BE-STORED',sender_device_id:'1'})
+  const encryptedHistory=await history(D,bob,encrypted.id)
+  check(encryptedHistory.some(m=>String(m.id)===String(encryptedMessage.id)&&m.ciphertext===cipher)&&!JSON.stringify(encryptedHistory).includes('MUST-NOT-BE-STORED'),'encrypted room preserves opaque ciphertext and drops supplied plaintext')
+
+  const killed=Number(docker('exec',ids.REDIS,'redis-cli','CLIENT','KILL','TYPE','PUBSUB'))
+  check(killed>=2,'actual Redis Pub/Sub sockets interrupted')
+  await eventually(()=>gd.closed&&gg.closed,'gateway admission fence closes old sockets')
+  check(true,'both old sockets close after their event transport gap')
+  // No connected observer during these mutations. Catch-up uses current history,
+  // never blindly replays the original create event of an edited/deleted message.
+  const missed=await send(D,alice,room.id,{plaintext:'created while observers offline'})
+  await must(G,alice.token,'PATCH',`/rooms/${room.id}/messages/${original.id}`,{plaintext:'current edited content'})
+  await must(D,alice.token,'DELETE',`/rooms/${room.id}/messages/${removed.id}`)
+  const everyone=String(space.everyone_role_id||(await must(D,alice.token,'GET',`/spaces/${sp}`)).everyone_role_id)
+  await must(D,alice.token,'PUT',`/spaces/${sp}/rooms/${privateRoom.id}/overrides/${everyone}`,{allow:'0',deny:'1'})
+  await send(D,alice,privateRoom.id,{plaintext:'must remain private after gap'})
+  await ready(D);await ready(G)
+  gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+  const current=await history(G,bob,room.id)
+  check(current.some(m=>String(m.id)===String(missed.id)),'reconnect history contains acknowledged offline create')
+  check(current.some(m=>String(m.id)===String(original.id)&&m.plaintext==='current edited content'),'reconnect history contains current edit')
+  check(!current.some(m=>String(m.id)===String(removed.id)),'reconnect history excludes offline deletion')
+  check(!(gg.ready.space_rooms?.[sp]||[]).some(r=>String(r.id)===String(privateRoom.id)),'fresh READY omits room revoked during the gap')
+  check((await req(G,bob.token,'GET',`/rooms/${privateRoom.id}/messages`)).status===403,'revoked member cannot fetch private history')
+  gg.subscribe(privateRoom.id)
+  const hidden=await send(D,alice,privateRoom.id,{plaintext:'not for revoked member'})
+  const visible=await send(D,alice,room.id,{plaintext:'authorized liveness probe'})
+  await eventually(()=>saw(gg,'MESSAGE_CREATE',visible.id),'authorized stream after reconnect')
+  await sleep(750)
+  check(!saw(gg,'MESSAGE_CREATE',hidden.id),'manual stale subscription cannot receive newly private content')
+
+  // Shared Redis remains healthy throughout these region-loss checks. This does
+  // not claim independent Redis failover or durable publication replay.
+  docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
+  await eventually(()=>gd.closed,'Dallas socket closes on regional stop')
+  const survived=await send(G,alice,room.id,{plaintext:'acknowledged without Dallas'})
+  await eventually(()=>saw(gg,'MESSAGE_CREATE',survived.id),'Germany gateway without Dallas')
+  check((await history(G,bob,room.id)).some(m=>String(m.id)===String(survived.id)),'Germany writes, reads and delivers real messages without Dallas API/gateway/database')
+  docker('start',ids.DALLAS_DB)
+  const dallasDBIP=docker('inspect','--format','{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',ids.DALLAS_DB)
+  await eventually(()=>{try{return docker('exec',ids.DALLAS_DB,'cqlsh',dallasDBIP,'-e','SELECT data_center FROM system.local;').includes('dallas')}catch{return false}},'Dallas database recovery',120000)
+  docker('start',ids.DALLAS_API,ids.DALLAS_GATEWAY)
+  await ready(D)
+  await eventually(async()=>{try{return (await req(D,alice.token,'GET','/users/@me')).status===200}catch{return false}},'Dallas API recovery',90000)
+  check((await history(D,alice,room.id)).some(m=>String(m.id)===String(survived.id)),'returning Dallas coordinator reads survivor-acknowledged message')
+  gd=await connect(D,alice,sp)
+  docker('stop','--time','1',ids.GERMANY_GATEWAY,ids.GERMANY_API,ids.GERMANY_DB)
+  const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
+  await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
+  check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; canonical bounded history catch-up, not durable event replay or full client crypto'}
+} catch(error) {
+  outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
+  throw error
+} finally {
+  for(const g of sockets){clearInterval(g.heartbeat);try{g.ws.close()}catch{}}
+  fs.writeFileSync(work+'/app-result.json',JSON.stringify(outcome,null,2)+'\n')
+}
