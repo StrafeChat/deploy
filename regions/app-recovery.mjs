@@ -189,6 +189,8 @@ try {
     docker('kill','--signal','KILL',apiID)
     const failed=await pending
     check(failed.status===0,operation+' API really died before HTTP acknowledgement')
+    const stalePreview=await must(survivor,bob.token,'GET',`/rooms/${room.id}`)
+    if(operation==='create'||operation==='delete') check(operation==='create'?String(stalePreview.last_message_id)!==messageID:String(stalePreview.last_message_id)===messageID,operation+' crash leaves a demonstrably stale room preview before recovery')
     const rows=await history(survivor,bob,room.id)
     check(operation==='delete'?!rows.some(m=>String(m.id)===messageID):rows.some(m=>String(m.id)===messageID&&m.plaintext===body.plaintext),operation+' committed state survives through the other region')
     if(operation==='create') {
@@ -198,8 +200,13 @@ try {
     }
     check(/cleared=[1-9]/.test(sweep(survivorID)),operation+' marker automatically discovered across pages without room ids and recovered through existing scoped publisher')
     await eventually(()=>gd.closed&&gg.closed,operation+' invalidation closes affected sockets')
+    const canonical=(await history(survivor,bob,room.id)).map(m=>String(m.id)).sort((a,b)=>BigInt(a)>BigInt(b)?-1:1)[0]??null
+    const preview=await must(survivor,bob.token,'GET',`/rooms/${room.id}`)
+    check((preview.last_message_id==null?null:String(preview.last_message_id))===canonical,operation+' recovery repairs room last-message state from surviving history')
     check(/cleared=0/.test(sweep(survivorID)),operation+' recovery rerun is a no-op after conditional marker clear')
     gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+    const readyRoom=(gg.ready.space_rooms?.[sp]||[]).find(r=>String(r.id)===String(room.id))
+    check(readyRoom&&(readyRoom.last_message_id==null?null:String(readyRoom.last_message_id))===canonical,operation+' fresh READY carries the repaired unread/preview pointer')
     check(!sockets.some(g=>g.events.some(e=>e.type==='ROOM_STATE_INVALIDATE')),'internal recovery control never reaches client content frames: '+operation)
     const refreshed=await history(survivor,bob,room.id)
     check(operation==='delete'?!refreshed.some(m=>String(m.id)===messageID):refreshed.some(m=>String(m.id)===messageID&&m.plaintext===body.plaintext),operation+' reconnect reloads canonical history')
@@ -226,7 +233,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers with exact normal completion and explicit finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space room previews, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

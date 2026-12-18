@@ -167,8 +167,9 @@ revision to publication. Only successful Redis publication can clear that revisi
 older publication cannot clear a concurrent newer mutation. Publication or conditional-clear
 failure leaves work for a later sweep; it does not turn an already committed mutation into
 an HTTP error inviting a duplicate retry. No new schema beyond migration 066 is needed.
-This marker is **gateway notification intent only**: completion does not certify room
-last-message state, counters, push, federation, bridges or any other dependent effect.
+With only the message-recovery flag this marker is **gateway notification intent only**.
+The additional preview flag below also gates completion on local room preview repair.
+Neither mode certifies counters, push, federation, bridges or other dependent effects.
 Targeted user delivery and other repository callers remain unadapted and may leave markers
 even after a successful event. They are not certified for periodic online use yet.
 
@@ -210,3 +211,51 @@ writer paths, full-scan capacity and slow-writer overlap remain gates. The marke
 notification only; next is safe, idempotent repair of room last-message/dependent state.
 Client behavior, shared Redis, objects, voice, independent hosts and rollout remain open.
 Production is unchanged.
+
+
+## Opt-in local room preview projection
+
+`REGIONAL_ROOM_PREVIEW_RECOVERY=true` requires `REGIONAL_MESSAGE_RECOVERY=true` and
+additive migration 067. Both flags default false. **All API/gateway processes and room
+writers must upgrade and enable the preview flag together** before using this protocol;
+legacy writers that omit its revision are not safe participants. Production remains off.
+The new column is one nullable UUID on the existing room row; no message content, user
+preferences or new recipient data are copied or stored.
+
+For local space text rooms, the central room repository's last-message update/clear methods
+now derive the newest surviving message from canonical history instead of blindly writing
+the caller's message ID. They use native descending clustering order and read only IDs and
+deleted timestamps. A bounded scan examines at most 4096 deleted candidates; an additional
+row causes an explicit failure rather than falsely certifying an empty room. PMs, group
+PMs, threads, voice rooms and mirrored spaces retain their existing paths.
+
+A repair reads the room's revision **before** reading history, then conditionally writes
+the derived pointer and a fresh UUID only while revision, room type and space identity
+still match. A changed revision retries, up to eight attempts. Even an unchanged pointer
+gets a new revision: checking only the pointer would allow a stale repair after another
+writer changed it and back (the ABA problem). Identity conditions prevent an absent room
+with a null revision from being recreated by the conditional write. No person read cursor
+is rolled back or advanced to make a preview appear correct.
+
+Ordinary opted-in message completion repairs this projection before clearing its exact
+recovery marker. A repair error retains the marker even if Redis already accepted the
+normal message event. Both recovery commands repair the projection before scoped socket
+invalidation and marker clearing. A fresh READY can then use the existing room field to
+render the preview/unread pointer. Staging delete payloads use the canonical surviving
+pointer, rather than an older before-ID lookup. This remains an optimistic protocol across
+message and room partitions, not a cross-partition transaction or an atomic client snapshot.
+A concurrent message that has not yet projected must retain its own recovery intent; all
+participating writers and processes must follow that rule before rollout.
+
+The expanded fixture checks a demonstrably stale pointer immediately after a create/delete
+writer crash, its corrected value after paged recovery, and the corrected pointer in a fresh
+READY after create/edit/delete recovery. Live Scylla tests cover a newer concurrent
+projection, unchanged-pointer ABA, empty history, scan refusal, unsupported PM/mirror paths,
+and deletion of the room during repair. Another test verifies that failed preview repair
+retains the message marker and successful repair permits exact completion.
+
+This increment covers the local space-text last-message projection. It does **not** repair
+PM participant indexes, own-read state, mention counters, push, thread counts, upload claims,
+federation/bridge effects or markerless historical inconsistencies. Existing counters must
+not be blindly replayed. Other writers' durable-intent coverage, production-sized contention,
+full client merge behavior and capacity remain gates, as do the other regional launch items.
