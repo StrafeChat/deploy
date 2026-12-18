@@ -1082,3 +1082,17 @@ remote VPS provider, out-of-band power fence, supervisor migration, host-loss de
 malicious runtime, nested process tree or wire/Paxos fault is certified. A real regional
 rollout still needs provider-specific verified fencing/restart inhibition. Actual Strafe
 message/event delivery and full-client failure tests remain separate integration gates.
+
+[The verified local-stop run](https://github.com/StrafeChat/deploy/actions/runs/50226487128)
+passed at `00a5d95a26ed96f7146a6052661fbaf95e37de31`. The worker reported database
+unavailability after actual network removal while its process remained running. That state
+and a missing proof could not authorize a grant; wrong-generation stopping did not mutate
+the worker or canonical state. The adapter verified the exact runtime generation and restart
+policy, stopped it, waited for exit and returned generation-bound authority. Saved progress
+was unchanged. Explicit grant/claim then produced an epoch-three replacement, which committed
+twenty-five remaining pages and completed two passes. Deliberate reconnection/restart of the
+old container failed ownership before source-page I/O and changed no completed fields.
+Earlier fault phases, local race tests/vet and configuration/image CI passed.
+[Recorded evidence](evidence/2026-12-18-verified-local-worker-stop.json) retains the local
+Docker and synthetic-effect limits. The next integration gate is actual Strafe message/event
+recovery; remote provider fencing remains required before rollout. Production is unchanged.

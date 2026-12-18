@@ -403,3 +403,15 @@ Dallas. The remaining major work is application message/event recovery and share
 replicated object availability, regional voice, full-app/independent-host fault tests, then
 host provisioning and gradual rollout. Passing another synthetic recovery phase does not
 complete those application and infrastructure gates.
+
+The [verified-stop rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50226487128)
+passed at `00a5d95a26ed96f7146a6052661fbaf95e37de31`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50226488197).
+An actually disconnected worker remained alive and could not authorize takeover. A wrong
+worker-generation stop was refused without mutation. Verified exit of the exact labelled
+container permitted a fresh grant; its replacement completed two passes at epoch three.
+Restarting the old container failed before source work and left completed state unchanged.
+All earlier fault phases passed. See [evidence and limits](evidence/2026-12-18-verified-local-worker-stop.json).
+Next is application-level message/event recovery in an isolated multi-region Strafe stack.
+Provider-specific remote fencing remains an infrastructure rollout gate. Production is
+unchanged; this remains preparation, not a completed regional deployment.
