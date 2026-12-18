@@ -65,3 +65,49 @@ has died, including edits/deletes and current authorization, through the existin
 interfaces. The passing REST-history baseline does not close that gap. Shared Redis,
 production IDs/jobs, object replication, voice, real clients and independent hosts remain
 separate gates. Production is unchanged.
+
+
+## Opt-in message write/publication recovery candidate
+
+Equinox's `regional-foundation` candidate adds migration 066, a nullable UUID on the
+existing message row. `REGIONAL_MESSAGE_RECOVERY=true` enables markers in the main
+message repository's inserts, edits and soft deletions. Each marker is in the **same
+CQL statement** as its mutation. It stores no message copy, recipient list or user data;
+it survives a soft deletion while the existing content scrub still runs. One revision
+replaces the preceding marker; clearing it creates an ordinary Scylla cell tombstone.
+Successful normal publication does not clear it. The flag defaults false.
+
+`cmd/reconcile-room -room ID -max-rows 1000` requires that flag and explicitly scans
+one partition (hard ceiling 10000 rows, including deleted rows). It refuses a partition
+larger than the bound without publishing or clearing. Pending markers produce one
+`ROOM_STATE_INVALIDATE` through the existing scoped room publisher. This internal Redis
+control is reserved against client relays and **never forwarded as a client EVENT**.
+Only sockets subscribed to that room close; clients reconnect, reauthorize and fetch
+canonical history. No old create, edit or deleted message text is replayed. All gateways
+must understand this control before the writer flag is enabled; mixed versions are not
+certified. The command uses ordinary global QUORUM/SERIAL and reads current room scope.
+
+After Redis accepts publication, exact-UUID conditional clears preserve a concurrent
+newer mutation. Publication failure keeps every marker; partial clear failure can be
+retried. An empty pass publishes nothing. Redis acceptance is not a client acknowledgement.
+There is deliberately no periodic worker: normal successful writes also leave markers,
+so running this continuously would repeatedly reconnect healthy clients. Discovery,
+paging and an online completion/acknowledgement protocol remain required work.
+
+The disposable workflow alone builds the API with `-tags regionalfault`. Normal builds
+contain no fault-injection environment behavior. A mounted synthetic control file parks
+the mutation after its database write and before service effects/publication. The harness
+SIGKILLs that exact owned API, never retries the uncertain HTTP mutation, checks canonical
+state through the surviving API, invokes the explicit recovery command there, then checks
+socket closure, clean rerun and current history after reconnect. It tests creates, edits
+and deletions, including a real publication failure. A separate real-Scylla repository test
+exercises conditional clear during a concurrent edit, bounded-scan refusal, failed
+publication and recovery of a scrubbed deleted row. It creates/drops only its own new test
+keyspace and never replays application migrations.
+
+This candidate repairs the fixture's **notification/reload gap**. It does not repair
+room last-message indexes, read/mention counts, push, uploads, thread hooks, federation,
+bridges, pins, reactions or every repository construction path. Reconnecting also drops
+other subscriptions held on that socket; full clients must be exercised for merge, history
+paging and reconnect behavior. This is a controlled staging mechanism, not automatic
+regional failover or a production event delivery guarantee. Production remains unchanged.

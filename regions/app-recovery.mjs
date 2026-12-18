@@ -148,6 +148,52 @@ try {
   await sleep(750)
   check(!saw(gg,'MESSAGE_CREATE',hidden.id),'manual stale subscription cannot receive newly private content')
 
+  // Drain baseline markers once before fault injection. This is an explicit bounded
+  // operator pass, never a periodic online job and never a resend of message text.
+  const reconcile = (api, roomID, failRedis=false) => docker('exec', ...(failRedis ? ['-e','REDIS_ADDR=127.0.0.1:1'] : []), api, '/tmp/reconcile-room','-room',String(roomID),'-max-rows','1000')
+  check(/cleared=[1-9]/.test(reconcile(ids.GERMANY_API,room.id)), 'bounded recovery finds markers from real API writes')
+  await eventually(()=>gd.closed&&gg.closed,'initial room reconciliation')
+  gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+  let crashMessage
+  for (const operation of ['create','edit','delete']) {
+    const region=operation==='edit'?G:D
+    const survivor=operation==='edit'?D:G
+    const apiID=operation==='edit'?ids.GERMANY_API:ids.DALLAS_API
+    const survivorID=operation==='edit'?ids.DALLAS_API:ids.GERMANY_API
+    const faultDir=work+'/fault/'+(operation==='edit'?'germany':'dallas')
+    for(const file of ['arm','claimed','ready']) fs.rmSync(faultDir+'/'+file,{force:true})
+    fs.writeFileSync(faultDir+'/arm',operation+' '+room.id)
+    const method={create:'POST',edit:'PATCH',delete:'DELETE'}[operation]
+    const path=`/rooms/${room.id}/messages`+(operation==='create'?'':'/'+crashMessage)
+    const body=operation==='delete'?undefined:{plaintext:'committed before API death: '+operation}
+    // An uncertain mutation is sent ONCE. A failed HTTP response is not permission
+    // to retry a POST and duplicate a message.
+    const pending=req(region,alice.token,method,path,body).catch(()=>({status:0}))
+    await eventually(()=>fs.existsSync(faultDir+'/ready'),operation+' committed barrier')
+    const messageID=fs.readFileSync(faultDir+'/ready','utf8').trim()
+    if(operation==='create') crashMessage=messageID
+    check(messageID===crashMessage&&!saw(gd,{create:'MESSAGE_CREATE',edit:'MESSAGE_UPDATE',delete:'MESSAGE_DELETE'}[operation],messageID)&&!saw(gg,{create:'MESSAGE_CREATE',edit:'MESSAGE_UPDATE',delete:'MESSAGE_DELETE'}[operation],messageID), operation+' saved before either gateway received its event')
+    docker('kill','--signal','KILL',apiID)
+    const failed=await pending
+    check(failed.status===0,operation+' API really died before HTTP acknowledgement')
+    const rows=await history(survivor,bob,room.id)
+    check(operation==='delete'?!rows.some(m=>String(m.id)===messageID):rows.some(m=>String(m.id)===messageID&&m.plaintext===body.plaintext),operation+' committed state survives through the other region')
+    if(operation==='create') {
+      let failedClosed=false
+      try { reconcile(survivorID,room.id,true) } catch { failedClosed=true }
+      check(failedClosed&&!gd.closed&&!gg.closed,'failed recovery publication retains markers and does not pretend success')
+    }
+    check(/cleared=[1-9]/.test(reconcile(survivorID,room.id)),operation+' pending marker recovered through existing scoped publisher')
+    await eventually(()=>gd.closed&&gg.closed,operation+' invalidation closes affected sockets')
+    check(/cleared=0/.test(reconcile(survivorID,room.id)),operation+' recovery rerun is a no-op after conditional marker clear')
+    gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+    check(!sockets.some(g=>g.events.some(e=>e.type==='ROOM_STATE_INVALIDATE')),'internal recovery control never reaches client content frames: '+operation)
+    const refreshed=await history(survivor,bob,room.id)
+    check(operation==='delete'?!refreshed.some(m=>String(m.id)===messageID):refreshed.some(m=>String(m.id)===messageID&&m.plaintext===body.plaintext),operation+' reconnect reloads canonical history')
+    docker('start',apiID)
+    await eventually(async()=>{try{return (await req(region,alice.token,'GET','/users/@me')).status===200}catch{return false}},'killed API restarts after node lease expiry',90000)
+  }
+
   // Shared Redis remains healthy throughout these region-loss checks. This does
   // not claim independent Redis failover or durable publication replay.
   docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
@@ -167,7 +213,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; canonical bounded history catch-up, not durable event replay or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers with manual bounded invalidation; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

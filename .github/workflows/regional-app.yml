@@ -12,8 +12,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: StrafeChat/equinox
-          # Routing, authoritative sessions and opt-in room reconciliation candidate.
-          ref: 5d6944960ccc05048f63ff0e5ba6dda90a3d87af
+          # Same-row message recovery candidate; production writer flag stays off.
+          ref: f689dd1
           path: _equinox
       - uses: actions/setup-go@v5
         with:
