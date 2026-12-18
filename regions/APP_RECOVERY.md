@@ -259,3 +259,29 @@ PM participant indexes, own-read state, mention counters, push, thread counts, u
 federation/bridge effects or markerless historical inconsistencies. Existing counters must
 not be blindly replayed. Other writers' durable-intent coverage, production-sized contention,
 full client merge behavior and capacity remain gates, as do the other regional launch items.
+
+
+## Local space-room preview recovery verified
+
+The [preview recovery rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50304199560)
+passed **50 regional assertions** at deploy `549a04b99145913c2f411a606f518f3e64ff100f`,
+using equinox `b13da91117ca03f49dcd1abbb8e6afa7c615edd2`. Create/delete writer crashes
+left demonstrably stale room last-message pointers. Paged recovery through the surviving
+region repaired them from canonical surviving history; fresh READY carried the correct
+pointer after create/edit/delete recovery. Existing healthy-client, privacy, publication
+failure and either-region outage checks remained green.
+
+Eight live repository tests passed, including newer concurrent projections, unchanged-pointer
+ABA, deletion of the room during repair, empty history, bounded-scan refusal, unsupported
+PM/mirror paths and marker retention after preview failure. The fresh application keyspace
+applied 65 migrations once. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50304061653),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50304061964)
+and [deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50304200458) passed.
+See [recorded evidence](evidence/2026-12-18-room-preview-recovery.json).
+
+`REGIONAL_ROOM_PREVIEW_RECOVERY` remains off by default and requires the message recovery
+flag, migration 067 and all writers participating in the revision protocol together. This
+repairs local space-text previews, without changing anyone's read cursor. Next are PM
+participant preview indexes and safe read/mention-state recovery; those counters must not
+be blindly replayed. Other writer coverage, client merge behavior, capacity, shared Redis,
+objects, voice, independent hosts, fencing and rollout remain gates. Production is unchanged.
