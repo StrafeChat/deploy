@@ -376,9 +376,36 @@ This is a **persisted private-cursor prerequisite**, not complete read/mention r
 Cursor persistence, mention baseline snapshots, Redis publication and read push jobs remain
 separate effects. A process can still die between them, concurrent message/counter writes
 can race a baseline snapshot, and two successful writers can publish events out of order.
+The separate baseline upsert can also race a membership removal; this primitive alone
+does not make the whole ACK transaction safe to replay or certify all personal-row writes.
 No mention counter is replayed, and no new recovery worker is enabled. Space-room cursors
 retain their previous write path. Mapped/federated private-room behavior, timestamp-bound
 membership outside this opt-in writer set, legacy writers, and actual client merging are
 not certified. All private-room writers must upgrade together, apply migration 068 once,
 and share the opt-in flag before testing this candidate on an instance. Flags remain off
 by default; production is unchanged.
+
+
+## Private read-cursor foundation verified
+
+The [read-cursor rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50311710327)
+passed **76 regional assertions**, using deploy `1f68f3d2581c4cf171ae867c246e3939d4ab191b`
+and equinox `3cc5fcc9208172f6de19ca84e33fa2ab13559257`. Both APIs retained the highest
+of concurrent PM acknowledgements; a later stale acknowledgement could not move the
+persisted cursor backwards. Empty private rooms rejected future cursor advancement,
+departed group members could not acknowledge, fresh READY retained the cursor, and Germany
+retained it without Dallas. Earlier process-kill recovery and either-region outage checks
+also passed.
+
+Eleven live repository test groups passed. Seven new cursor subcases cover a competing
+newer ACK, removal, rejoin, same-timestamp rejoin, null initial cursor, duplicate ACK and
+missing membership stamp, with personal settings/baselines preserved by the conditional
+cursor primitive. The fresh fixture applied 66 migrations once, including additive 068.
+[Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50311638639),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50311638650)
+and [deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50311711493) passed.
+See [recorded evidence](evidence/2026-12-18-private-read-cursor.json).
+
+This establishes the private cursor write boundary. Durable recovery of read publication
+and safe mention accounting remain next; the separate effects and client ordering limits
+above are still launch blockers. Both flags remain off by default. Production is unchanged.

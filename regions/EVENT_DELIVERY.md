@@ -1222,3 +1222,18 @@ it deliberately leaves duplicate raw preview caches and personal state untouched
 effect recovery is next. Other writer coverage, markerless backfill, actual clients, capacity,
 shared Redis, objects, voice, independent hosts, fencing and rollout remain gates. Both flags
 remain off by default and no production scheduler runs. Production is unchanged.
+
+
+## Private read-cursor foundation verified
+
+The [latest rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50311710327)
+passed 76 regional assertions, including cross-region PM cursor concurrency and persistence
+without Dallas. Seven live cursor race cases passed, including same-timestamp leave/rejoin.
+Migration 068 and the existing opt-in preview flag are required together across all writers.
+See [the contract and limits](APP_RECOVERY.md#private-read-cursor-concurrency-foundation)
+and [evidence](evidence/2026-12-18-private-read-cursor.json).
+
+This guards persisted private cursors; interrupted read-event delivery, mention baseline
+races and client event ordering remain unresolved. No production configuration or data
+changed, and no automatic recovery worker was enabled. Safe read/mention effect recovery
+is the next regional application gate.
