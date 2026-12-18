@@ -46,19 +46,20 @@ func faultCrashChild(ctx context.Context, session *gocql.Session) error {
 }
 
 type rangeFaultEvidence struct {
-	ChildKilled            bool  `json:"owned_worker_killed_with_sigkill"`
-	CrashPositionUnchanged bool  `json:"crash_before_checkpoint_kept_position"`
-	ReplayNewEffects       int   `json:"post_crash_page_new_effects"`
-	SourceRefused          bool  `json:"source_page_refused_without_quorum"`
-	ProgressReadRefused    bool  `json:"progress_read_refused_without_quorum"`
-	ProgressSaveRefused    bool  `json:"checkpoint_refused_without_quorum"`
-	HandoffRefused         bool  `json:"handoff_refused_without_quorum"`
-	OutageStateUnchanged   bool  `json:"restored_owner_epoch_and_position_unchanged"`
-	DeadIdentityRefused    bool  `json:"dead_worker_identity_refused_after_recovery"`
-	FinalRows              int   `json:"final_receipts"`
-	FinalPasses            int64 `json:"completed_passes"`
-	FinalEpoch             int64 `json:"final_owner_epoch"`
-	SecondPassNewEffects   int   `json:"second_pass_new_effects"`
+	ChildKilled             bool  `json:"owned_worker_killed_with_sigkill"`
+	CrashPositionUnchanged  bool  `json:"crash_before_checkpoint_kept_position"`
+	ReplayNewEffects        int   `json:"post_crash_page_new_effects"`
+	SourceRefused           bool  `json:"source_page_refused_without_quorum"`
+	ProgressReadRefused     bool  `json:"progress_read_refused_without_quorum"`
+	ProgressSaveRefused     bool  `json:"checkpoint_refused_without_quorum"`
+	HandoffRefused          bool  `json:"handoff_refused_without_quorum"`
+	SerialResolutionRefused bool  `json:"serial_resolution_refused_without_quorum"`
+	OutageStateUnchanged    bool  `json:"restored_owner_epoch_and_position_unchanged"`
+	DeadIdentityRefused     bool  `json:"dead_worker_identity_refused_after_recovery"`
+	FinalRows               int   `json:"final_receipts"`
+	FinalPasses             int64 `json:"completed_passes"`
+	FinalEpoch              int64 `json:"final_owner_epoch"`
+	SecondPassNewEffects    int   `json:"second_pass_new_effects"`
 }
 
 func sameScanPosition(a, b scanPosition) bool {
@@ -195,6 +196,11 @@ func rangeFaultController(parent context.Context, session *gocql.Session) error 
 		return err
 	}
 	e.HandoffRefused = true
+	_, err = readOwnedSnapshot(ctx, session, faultTask)
+	if err := requireUnavailable("SERIAL outcome resolution", err); err != nil {
+		return err
+	}
+	e.SerialResolutionRefused = true
 	if err := os.WriteFile(faultRoot+"/quorum-checked", []byte("source/load/save/handoff unavailable"), 0600); err != nil {
 		return err
 	}

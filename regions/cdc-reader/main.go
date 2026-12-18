@@ -147,6 +147,8 @@ func run() error {
 	}
 	defer session.Close()
 	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "uncertain":
+		return uncertainRehearsal(context.Background(), session)
 	case "controller":
 		return rangeFaultController(context.Background(), session)
 	case "crash-worker":

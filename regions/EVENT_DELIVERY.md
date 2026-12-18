@@ -688,3 +688,48 @@ commit acknowledgement. The next protocol gate is ambiguous handoff/checkpoint o
 reread durable identity and position to decide whether an uncertain transition committed,
 without blind retries or unconditional cursor/owner resets. Restartable scheduling and an
 operational takeover policy still follow. Production remains unchanged.
+
+## Resolving uncertain ownership and checkpoint replies
+
+The separate `REGIONAL_RANGE_FAULT=uncertain` fixture adds explicit expected-before and
+expected-after transition records in caller memory. A handoff preserves position and
+increments both epoch and revision; a checkpoint preserves owner/epoch and increments
+revision while moving within a pass or finishing exactly one pass. Invalid transition
+plans are refused before submission. All underlying writes remain conditional global
+SERIAL operations with QUORUM acknowledgements.
+
+On an availability error or conditional conflict, resolution reads exactly one progress
+partition at **global SERIAL**. Ordinary QUORUM is insufficient to resolve a conditional
+write that may still be completing; see Scylla's
+[Reading with Paxos and LWT error handling](https://docs.scylladb.com/manual/stable/features/lwt.html).
+There is no cache, QUORUM or ONE fallback for that outcome read. Failed reads stop the
+attempt. Its complete owner/epoch/revision/pass/contract/state must match the requested
+after-state to recognize success. A different transition, newer checkpoint, changed query
+contract or owner is refused rather than adopted.
+
+If the before-state is observed, the result is explicitly **unobserved**, not rollback or
+success. A delayed original request can still arrive after that read. Only the identical
+original CAS may be retried: its old owner/epoch/revision/contract preconditions ensure
+that the original and retry cannot both advance progress. An exact duplicate whose CAS
+now conflicts can be recognized by its exact after-state; no unconditional write or
+second epoch/revision increment is used. The resolver performs no automatic retry loop.
+A successful resolution is a point-in-time observation, not permanent ownership; later
+loads and checkpoints continue checking owner/epoch/revision.
+
+The integration injector discards a real successful database acknowledgement at the
+**adapter-to-caller boundary**, replacing it with `ErrTimeoutNoResponse`. This is a
+controlled response-suppression experiment, not TCP packet loss, a failed Scylla
+coordinator or mid-Paxos fault injection. It exercises a lost handoff reply and checkpoint
+reply, duplicate checkpoint CAS, a failure before submitting a checkpoint after receipts,
+and a competing owner winning instead of the requested transition. The source has
+thirty-seven immutable rows; two full passes must converge without new receipts on the
+second. The earlier real quorum-loss phase also requires the SERIAL outcome read itself
+to refuse while quorum is absent. Unit tests cover unresolved reads, mismatched state,
+superseded epochs and a delayed original arriving after an unobserved result.
+
+Transition plans are retained in memory in this fixture. Persisting recoverable attempt
+identity/plans across controller restart, integrating a durable scheduler and safe takeover
+policy, and injecting actual wire/coordinator/storage faults remain open. No new durable
+journal or production API is added here. Receipt convergence still does not authorize
+external effects or bypass current application permissions, retention or E2EE. Production
+remains unchanged.

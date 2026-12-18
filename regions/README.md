@@ -258,3 +258,13 @@ after restoration, and thirty-seven receipts after two passes. See
 [results and limits](evidence/2026-12-18-worker-crash-quorum.json). Next is recovery when a
 handoff or checkpoint may commit but its acknowledgement is lost; automatic takeover,
 restartable scheduling and application delivery remain gated. Production is unchanged.
+
+## Uncertain reply resolution
+
+The `REGIONAL_RANGE_FAULT=uncertain` phase suppresses acknowledgements after real conditional
+writes and checks their exact outcomes with a global SERIAL read. An unobserved or competing
+transition cannot silently advance work; duplicate exact CAS retries cannot increment the
+cursor or owner twice. A separate pre-submission failure must replay page receipts without
+duplication. See [the resolver contract and injection limits](EVENT_DELIVERY.md#resolving-uncertain-ownership-and-checkpoint-replies).
+This models lost replies at the adapter boundary; wire/Paxos fault injection and durable
+transition plans across controller restart remain open.
