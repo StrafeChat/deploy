@@ -1096,3 +1096,23 @@ Earlier fault phases, local race tests/vet and configuration/image CI passed.
 [Recorded evidence](evidence/2026-12-18-verified-local-worker-stop.json) retains the local
 Docker and synthetic-effect limits. The next integration gate is actual Strafe message/event
 recovery; remote provider fencing remains required before rollout. Production is unchanged.
+
+## Actual application baseline across simulated regions
+
+The [regional app run](https://github.com/StrafeChat/deploy/actions/runs/50229896197)
+passed seventeen real REST/WebSocket assertions at deploy
+`c4ea3be13977ccf1a050c69addf0afa9abc838ca`, using equinox
+`5d6944960ccc05048f63ff0e5ba6dda90a3d87af`. Two API/gateway pairs shared one instance
+identity and a fresh NTS application keyspace on three data replicas. Cross-region delivery,
+old-socket closure after actual Pub/Sub interruption, current create/edit/delete history
+on reconnect, and private-room revocation before READY/history/subscription all passed.
+Either named region's API, gateway and database could stop while the other acknowledged,
+read and delivered messages. Returning Dallas's quorum reads saw survivor-acknowledged data.
+
+[Evidence](evidence/2026-12-18-regional-app-baseline.json) and
+[harness contract](APP_RECOVERY.md) distinguish canonical history catch-up from durable
+event replay. The mutation/publication gap at the top of this document remains open: there
+was no deterministic writer death between the message write and its dependent effects.
+Shared Redis remained healthy, and real client ratchets, side-effect repair and independent
+host/WAN testing remain gates. Configuration/image CI and local syntax checks passed.
+Production is unchanged.

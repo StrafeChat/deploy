@@ -424,3 +424,13 @@ message delivery, current create/edit/delete history after gateway transport int
 permission revocation and either simulated region stopping. A single shared Redis remains
 an explicit dependency. This is canonical REST catch-up after reconnect; durable publication
 and full client encryption are not claimed by it. Production remains unchanged.
+
+The [first real app rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50229896197)
+passed seventeen assertions at deploy `c4ea3be13977ccf1a050c69addf0afa9abc838ca`
+with the pinned backend candidate. Cross-region messages, reconnect history after offline
+create/edit/delete, revoked private-room access and either simulated region stopping all
+passed. Returning Dallas read the message acknowledged by Germany during the outage.
+See [evidence](evidence/2026-12-18-regional-app-baseline.json) and
+[application scope/next gap](APP_RECOVERY.md). Next is recovery when the API dies between
+mutation and publication. Shared Redis and the other application/infrastructure launch
+gates remain open. Production is unchanged.

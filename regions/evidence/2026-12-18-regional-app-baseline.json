@@ -1,0 +1,63 @@
+{
+  "date": "2026-12-18",
+  "deploy_source_commit": "c4ea3be13977ccf1a050c69addf0afa9abc838ca",
+  "equinox_source_commit": "5d6944960ccc05048f63ff0e5ba6dda90a3d87af",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50229896197",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50229897014",
+  "production_changed": false,
+  "application": {
+    "result": "PASS",
+    "checks": [
+      "both regional APIs advertise the same instance domain and signing identity",
+      "same account/session accepted through both regional APIs",
+      "both APIs serve one Space id, not federated mirrors",
+      "PM encryption remains enabled by default",
+      "real message writes reach both regional gateways",
+      "encrypted room preserves opaque ciphertext and drops supplied plaintext",
+      "actual Redis Pub/Sub sockets interrupted",
+      "both old sockets close after their event transport gap",
+      "reconnect history contains acknowledged offline create",
+      "reconnect history contains current edit",
+      "reconnect history excludes offline deletion",
+      "fresh READY omits room revoked during the gap",
+      "revoked member cannot fetch private history",
+      "manual stale subscription cannot receive newly private content",
+      "Germany writes, reads and delivers real messages without Dallas API/gateway/database",
+      "returning Dallas coordinator reads survivor-acknowledged message",
+      "Dallas writes, reads and delivers real messages without Germany API/gateway/database"
+    ],
+    "production_changed": false,
+    "scope": "one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; canonical bounded history catch-up, not durable event replay or full client crypto"
+  },
+  "topology": {
+    "instance_domain": "regional.test",
+    "api_processes": 2,
+    "gateway_processes": 2,
+    "scylla_datacenters": [
+      "dallas",
+      "germany",
+      "third"
+    ],
+    "replication": "NetworkTopologyStrategy: one full replica in each DC; tablets disabled",
+    "application_consistency": "global QUORUM/SERIAL; DC-local coordinators",
+    "redis": "one shared AOF appendfsync-always noeviction instance"
+  },
+  "scylla_image": "scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c",
+  "redis_image_id": "sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe",
+  "fresh_migration_summary": "done: 63 applied, 0 already applied",
+  "local_checks": [
+    "bash -n scripts/rehearse-regional-app.sh",
+    "node --check regions/app-recovery.mjs",
+    "git diff --check"
+  ],
+  "limits": [
+    "Canonical bounded REST history catch-up after reconnect, not durable publication intent or automatic event replay.",
+    "No atomic READY snapshot/cursor boundary, full history paging/retention or actual web/desktop/mobile merge certification.",
+    "PM default flag and encrypted-room opaque-payload serialization checked; real Olm/Megolm client ratchets and call encryption not exercised.",
+    "Shared Redis remained healthy during either region stopping; IDs/security counters/jobs still depend on it.",
+    "No recovery of missed push/federation/bridge side effects or deterministic API death between mutation and publication tested.",
+    "One disposable runner does not represent independent-host WAN latency, power/storage failures or production-sized load.",
+    "Replicated uploads, regional voice, independent-host sizing, provider-specific fencing and rollout remain gates.",
+    "Only fresh owned Docker resources and absent fixture keyspace used; no instance env, live migrations, production keys or data read/modified."
+  ]
+}

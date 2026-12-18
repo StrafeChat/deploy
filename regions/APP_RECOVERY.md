@@ -46,3 +46,22 @@ replication, regional LiveKit routing, actual client encryption and production-s
 are outside this test. A passing baseline is the starting point for application mutation/
 publication recovery tests; it does not make the existing single-host production topology
 regional or production-ready.
+
+The [first full app run](https://github.com/StrafeChat/deploy/actions/runs/50229896197)
+passed all seventeen assertions at deploy `c4ea3be13977ccf1a050c69addf0afa9abc838ca`
+and equinox `5d6944960ccc05048f63ff0e5ba6dda90a3d87af`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50229897014).
+The fresh schema was applied once. Both APIs advertised one signing identity and accepted
+one session/Space id. Real gateway delivery crossed regions; transport interruption closed
+old sockets; canonical history after reconnect exposed current creates/edits without deleted
+messages. Fresh READY/history/subscription checks enforced access revoked during the gap.
+Germany continued with Dallas's API/gateway/database stopped; returning Dallas read the
+acknowledged survivor message, then Dallas continued with Germany stopped. PM defaults and
+encrypted-room ciphertext-only serialization passed. See
+[recorded evidence and limits](evidence/2026-12-18-regional-app-baseline.json).
+
+Next is the originating API's mutation/publication gap: proving recovery after the writer
+has died, including edits/deletes and current authorization, through the existing publisher
+interfaces. The passing REST-history baseline does not close that gap. Shared Redis,
+production IDs/jobs, object replication, voice, real clients and independent hosts remain
+separate gates. Production is unchanged.
