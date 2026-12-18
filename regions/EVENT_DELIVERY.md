@@ -613,3 +613,20 @@ quorum loss during handoff/progress, restartable scheduling, work/byte budgets a
 operational takeover policy. Edits/deletes, retention and authorization before application
 delivery remain separate requirements. The phase has its own 45-second deadline within
 the existing nine-minute reader deadline; source CDC retention and production stay unchanged.
+
+
+[The token-range handoff run](https://github.com/StrafeChat/deploy/actions/runs/50199487857)
+passed at deploy `e43d9d0b87474d5984e850f421ec07301c0752eb`, along with
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50199489622).
+Four ranges completed two passes in thirty committed pages, yielding thirty-seven final
+receipts. Exactly one competing replacement won. The old worker's checkpoint and later
+loads/saves were refused; takeover preserved scan position and its repeated page added
+zero receipts. All other ranges completed pass one while the hot range remained pending.
+The second pass created no receipts. Local race tests/vet and all earlier fault phases
+also passed. See [recorded evidence](evidence/2026-12-18-token-range-handoff.json).
+
+The scheduler still has a target-pass barrier, and a failed read aborts its round. Fair
+recurring scheduling across controller restart and independent failed-range isolation are
+not implemented. Next fault gates are actual worker-process death and loss of quorum
+during ownership/progress transitions, followed by a durable operational takeover policy.
+Production remains unchanged; passing this fixture does not enable application replay.

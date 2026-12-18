@@ -230,3 +230,12 @@ interrupted page, fences the old worker's progress, resumes idempotently and che
 small ranges finish while a large partition is still being scanned. It then completes two
 passes over all ranges. See [the ownership contract and limits](EVENT_DELIVERY.md#bounded-token-range-turns-and-explicit-worker-handoff).
 This is a test-controller handoff, not an automatic regional recovery service.
+
+
+The [range handoff rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50199487857)
+passed at `e43d9d0b87474d5984e850f421ec07301c0752eb`. All four ranges completed two passes
+with thirty-seven receipts; the replacement race had one winner, old progress was fenced,
+and replay produced no new receipts. Small ranges completed before the hot range. See
+[evidence and remaining limits](evidence/2026-12-18-token-range-handoff.json). Next are actual
+process-death and quorum-loss tests during handoff, plus restartable scheduling and a safe
+takeover policy. No production service or regional infrastructure was changed.

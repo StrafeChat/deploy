@@ -1,0 +1,139 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "e43d9d0b87474d5984e850f421ec07301c0752eb",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50199487857",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50199489622",
+  "production_changed": false,
+  "range_scan": {
+    "ranges": 4,
+    "source_rows": 37,
+    "committed_pages": 30,
+    "competing_handoff_winners": 1,
+    "takeover_page_new_effects": 0,
+    "other_ranges_finish_while_hot_range_pending": true,
+    "old_worker_refused_after_handoff": true,
+    "handoff_preserved_page_position": true,
+    "completed_passes_per_range": [
+      2,
+      2,
+      2,
+      2
+    ],
+    "second_pass_new_effects": 0
+  },
+  "proof": [
+    "four non-overlapping inclusive token ranges cover the signed 64-bit token domain; endpoints and adjacency covered by unit tests",
+    "each unfinished range gets at most one page per round; completed ranges wait at the target-pass barrier",
+    "twenty-four extra immutable rows force a multi-page hot partition",
+    "all other ranges complete first pass within five rounds while hot range remains pending",
+    "old worker paused after receipts and before checkpoint; two replacement goroutines race the same ownership record",
+    "one acknowledged global SERIAL handoff winner; losing claim returns explicit ownership conflict",
+    "handoff increments owner epoch and revision while preserving pass and opaque position",
+    "old checkpoint, subsequent load and save refuse with explicit ownership conflict",
+    "winning worker reconstructs scanner and repeats interrupted page with zero new receipts",
+    "all four ranges complete two passes in thirty committed pages; second pass creates nothing",
+    "thirty-seven final receipts reread from Scylla"
+  ],
+  "consistency": {
+    "source_receipts_progress": "global QUORUM",
+    "claims_handoffs_receipts_and_checkpoints": "global SERIAL conditional writes",
+    "schema_metadata": "ONE for local source table UUID only"
+  },
+  "parent_rehearsal": {
+    "recurring_scan": {
+      "source_partitions": 12,
+      "committed_pages": 15,
+      "repeated_page_new_effects": 0,
+      "first_pass_receipts": 12,
+      "second_pass_new_effects": 1,
+      "third_pass_new_effects": 0,
+      "completed_passes": 3,
+      "effect_before_progress_failure_kept_cursor": true,
+      "stale_worker_progress_refused": true,
+      "incompatible_cursor_refused": true,
+      "row_behind_cursor_repaired_next_pass": true
+    },
+    "paused_writer": {
+      "captured_timestamp": "2026-12-18T01:21:39.573745136Z",
+      "cursor_before_late_write": "6326395b-fa81-11f1-8080-808080808080",
+      "late_cdc_position": "60219f6a-fa81-11f1-91f6-498d31c052fd",
+      "acknowledged_base_row_present": true,
+      "missed_by_forward_cdc_reader": true,
+      "first_repair_new_receipts": 1,
+      "second_repair_new_receipts": 0,
+      "logical_receipts_applied": {
+        "after-repair": 1,
+        "anchor": 1,
+        "fence": 1,
+        "late": 1
+      },
+      "cdc_callbacks": {
+        "paused-after-late-fence": 1,
+        "paused-after-repair": 1,
+        "paused-anchor": 1
+      }
+    },
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "quorum_loss": {
+      "reader_poll_authority_failures": 5934,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 31492,
+      "confirmed_checkpoints_after_fenced_interval": 31492,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "checkpointing": {
+      "confirmed_total": 38661,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1817017,
+      "empty_coalesced": 1778364,
+      "empty_interval_seconds": 5,
+      "empty_saved": 38653,
+      "handled_saved": 8
+    }
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "explicit test-controller takeover with an injected pause; not actual worker process death or automatic failure detection",
+    "progress ownership fences checkpoints, not arbitrary external effects; stale in-flight immutable receipt writes may finish",
+    "sequential page turns, fixed four ranges and target-pass barrier; no durable scheduler, parallel capacity or elapsed-time fairness",
+    "a failed read aborts the round; independent failed-range isolation and resumed scheduling remain unimplemented",
+    "row caps and page budgets do not bound arbitrary payload bytes; production load and WAN latency remain unmeasured",
+    "quorum loss during these new handoffs, process death, ambiguous outcomes and live schema/topology changes remain open",
+    "immutable synthetic source only; edits/deletes, retention, authorization, application delivery and READY remain gated",
+    "single-host simulated datacenters; existing production is unchanged"
+  ]
+}
