@@ -1,0 +1,151 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "fe96d31d541156876b48423162ffb00bfb0af7b5",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50221693689",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50221695258",
+  "production_changed": false,
+  "takeover_grants": {
+    "authorized_resume": {
+      "discovered_jobs": 4,
+      "pending_plans_recovered": 0,
+      "completed_plans_recognized": 0,
+      "pages_committed": 26,
+      "new_receipts": 0,
+      "finished_jobs": 4
+    },
+    "completed_restart": {
+      "discovered_jobs": 4,
+      "pending_plans_recovered": 0,
+      "completed_plans_recognized": 0,
+      "pages_committed": 0,
+      "new_receipts": 0,
+      "finished_jobs": 4
+    },
+    "consumed_grant_replay_fenced": true,
+    "crash_rounds": [
+      {
+        "scheduler": {
+          "discovered_jobs": 4,
+          "pending_plans_recovered": 0,
+          "completed_plans_recognized": 0,
+          "pages_committed": 1,
+          "new_receipts": 0,
+          "finished_jobs": 0
+        },
+        "refused": false,
+        "task": 108
+      },
+      {
+        "scheduler": {
+          "discovered_jobs": 4,
+          "pending_plans_recovered": 0,
+          "completed_plans_recognized": 0,
+          "pages_committed": 1,
+          "new_receipts": 0,
+          "finished_jobs": 0
+        },
+        "refused": false,
+        "task": 109
+      },
+      {
+        "scheduler": {
+          "discovered_jobs": 4,
+          "pending_plans_recovered": 0,
+          "completed_plans_recognized": 0,
+          "pages_committed": 1,
+          "new_receipts": 0,
+          "finished_jobs": 0
+        },
+        "refused": false,
+        "task": 110
+      },
+      {
+        "scheduler": {
+          "discovered_jobs": 4,
+          "pending_plans_recovered": 0,
+          "completed_plans_recognized": 0,
+          "pages_committed": 1,
+          "new_receipts": 0,
+          "finished_jobs": 0
+        },
+        "refused": false,
+        "task": 111
+      }
+    ],
+    "distinct_ranges_served_before_reclaim": 4,
+    "finished_jobs_refuse_new_grants": true,
+    "losing_start_pages": 0,
+    "owned_scheduler_sigkills": 4,
+    "renewal_only_after_old_processes_killed_and_joined": true,
+    "result": "PASS",
+    "same_job_competing_start_has_one_winner": true,
+    "scope": "per-task one-use operator grants; controlled same-job competition and four acknowledged-page crashes; no autonomous failure detection, global leader or arbitrary-crash fairness certification",
+    "ungranted_restart_refused_without_progress": true
+  },
+  "rehearsal_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "uncertain_handoff_and_checkpoint_resolve_with_serial_reads",
+    "durable_plans_recovered_by_fresh_processes_after_controller_sigkill",
+    "scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work",
+    "competing_plan_stage_commit_retire_and_recovery_processes_have_one_winner",
+    "lost_plan_stage_and_retirement_replies_preserve_exact_authoritative_recovery",
+    "plan_stage_and_retirement_refuse_without_quorum_then_recover_exact_state",
+    "one_use_takeover_grants_fence_competing_starts_and_unauthorized_restarts",
+    "four_scheduler_sigkills_preserve_bounded_range_turns_then_authorized_resume",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "local_checks": [
+    "go test -race ./...",
+    "go vet ./...",
+    "bash -n scripts/rehearse-regional-scylla.sh",
+    "git diff --check"
+  ],
+  "proof": [
+    "Grant metadata binds task, contract and complete observed owner/epoch/revision/pass/state; strict versioned decoding capped at 64 KiB.",
+    "Same-row conditional consumption clears the grant and stores the exact pending handoff plan atomically.",
+    "Two processes selected the same observed job before competition; one committed a page and the other refused with zero pages.",
+    "Four owned scheduler processes were SIGKILLed and joined after one acknowledged page each; tasks 108,109,110,111 each received a turn.",
+    "Each task was checked for epoch two/revision two and empty grant/plan slots after the four crashes.",
+    "A stale observed consumed grant could not claim again; an ungranted fresh scheduler refused without changing any canonical row.",
+    "Grants were explicitly renewed only after all old processes were confirmed dead; a fresh scheduler completed all four tasks at epoch three.",
+    "Completed tasks refused new grants; another fresh completed-campaign restart performed zero pages/effects and changed no saved fields.",
+    "Earlier fault phases and configuration/image CI passed."
+  ],
+  "consistency": {
+    "job_and_plan_reads": "global SERIAL",
+    "grant_issue_and_consume": "global SERIAL LWT with global QUORUM acknowledgement",
+    "discovery": "bounded global QUORUM paging"
+  },
+  "limits": [
+    "Synthetic immutable receipt/campaign fixture only; no production schema, workers, keys, publishers or infrastructure changed.",
+    "Grants are explicit operator/fixture authorization after quiescence, never generated by timeout, heartbeat or clock.",
+    "Per-task authority is not a campaign-wide leader; arbitrary scheduling interleavings can conservatively stop competing processes.",
+    "Crash points are acknowledged-page barriers; crash/lost wire replies during grant issuance and consumption need dedicated tests.",
+    "Only four bounded post-page crashes are covered, not fairness under arbitrary or unbounded repeated failures.",
+    "Real remote-worker quiescence, automatic failure detection, grant revocation and production takeover policy remain open.",
+    "Grant fencing does not certify arbitrary external side effects; this phase reuses already-reconciled immutable receipts and expected zero new receipts.",
+    "Application recovery, shared production jobs/IDs, replicated uploads, regional voice, independent-host WAN tests and rollout remain gated."
+  ]
+}

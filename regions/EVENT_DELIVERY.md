@@ -948,3 +948,18 @@ quiescence, grant revocation and unattended region failure detection remain open
 source effects are only immutable idempotent fixture receipts; no lease or grant can by
 itself fence an arbitrary external effect. Production schema, publishers and topology are
 unchanged.
+
+[The one-use grant run](https://github.com/StrafeChat/deploy/actions/runs/50221693689)
+passed at `fe96d31d541156876b48423162ffb00bfb0af7b5`. Two starts observed the same job;
+one committed a page and the other refused with zero pages. Four scheduler executables were
+SIGKILLed and joined after one page each. All four ranges received a turn; their state was
+verified at epoch two/revision two with consumed grants and no retained plan. A stale grant
+replay and fresh ungranted scheduler could not change any row. After explicit grant renewal
+following known process death, a fresh scheduler committed twenty-six remaining pages and
+finished all four jobs at epoch three. An additional completed restart committed zero pages
+or effects and changed no saved fields; finished jobs refused grants. This phase reused the
+already-reconciled immutable receipt table and produced zero new receipts, as expected.
+Earlier fault phases, local race tests/vet and configuration/image CI passed.
+[Evidence and scope](evidence/2026-12-18-one-use-takeover-grants.json) retain the distinction
+between explicit per-task authority and automatic regional failover. Issuance/consumption
+faults and verifiable quiescence/failure detection remain next; production is unchanged.

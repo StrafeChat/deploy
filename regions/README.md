@@ -353,3 +353,15 @@ explicit grant renewal follows confirmed process death before finishing the camp
 See [authority rules and limits](EVENT_DELIVERY.md#one-use-scheduler-takeover-authority).
 This prepares a safe authorization boundary; automatic failure detection and production
 regional takeover are not enabled.
+
+The [takeover-grant rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50221693689)
+passed at `fe96d31d541156876b48423162ffb00bfb0af7b5`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50221695258).
+Competing starts had one winner and a zero-page loser. Four joined scheduler SIGKILLs
+served four distinct ranges; consumed-grant replay and ungranted restart were refused
+without changed progress. Explicit renewal after confirmed process death allowed all four
+jobs to finish, and completed jobs refused grants/restarts. All earlier fault phases passed.
+See [verified evidence and limits](evidence/2026-12-18-one-use-takeover-grants.json).
+Next are faults during grant issuance/consumption and a verifiable quiescence/failure-detection
+policy. Automatic regional takeover and production application delivery remain gated;
+production is unchanged.
