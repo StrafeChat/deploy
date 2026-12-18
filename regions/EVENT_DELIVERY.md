@@ -550,3 +550,20 @@ Real tables need bounded token-range scheduling, fair recurrence and byte/work b
 ownership/recovery tests through quorum loss and topology changes, schema-upgrade policy,
 retention/deletion semantics, current authorization and the existing publishing path.
 Production remains unchanged; this fixture must not be wired into delivery as-is.
+
+
+[The canonical discovery run](https://github.com/StrafeChat/deploy/actions/runs/50187539887)
+passed at deploy `9c032e098fc373ce0c36f6315ca00a2e45f102d3`; its
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50187541689)
+also passed. The scanner committed fifteen pages across three full passes. The first
+found twelve original receipts, the second added one late-row receipt, and the third
+added none. Replaying the interrupted second page created zero new receipts; stale
+progress and incompatible contract attempts were refused. Final receipt count was thirteen.
+Earlier CDC/bootstrap/quorum loss, paused-writer repair, process-crash and real-expiry tests
+all passed in the same run. Local race tests and vet passed.
+
+[Recorded evidence](evidence/2026-12-18-recurring-canonical-scan.json) captures these results
+and their scope. Production remains unchanged. Next comes bounded token-range scheduling
+and recovery under competing/failed workers, with fair recurring coverage. Immutable
+receipt convergence is still only one building block: application edits/deletes, retention,
+authorization, existing publisher integration and READY require complete protocols.

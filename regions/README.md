@@ -132,9 +132,9 @@ source polling/backoff and measured capacity remain production gates.
 The [paused-writer rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50180111366)
 confirmed that an acknowledged late insert can fall below a saved CDC cursor; authoritative
 repair of a known immutable partition recovered it idempotently. See
-[repair evidence](evidence/2026-12-17-paused-writer-repair.json). General partition discovery,
-resumable recurring scans, edit/delete handling and authorization-aware application replay
-remain open. This is an isolated recovery candidate, not production paused-writer coverage.
+[repair evidence](evidence/2026-12-17-paused-writer-repair.json). A [subsequent full-ring scan rehearsal](evidence/2026-12-18-recurring-canonical-scan.json)
+verifies canonical discovery and resumable recurrence for synthetic immutable rows. Scalable
+scan scheduling, edit/delete handling and authorization-aware application replay remain open. This is an isolated recovery candidate, not production paused-writer coverage.
 Opt-in periodic room-access reconciliation is prepared, with shared deadlines and bounded
 authorization concurrency. It remains disabled pending capacity and WAN tests.
 
@@ -211,3 +211,12 @@ interruption. A row inserted behind the cursor must be missed in pass one, recov
 pass two, and add nothing in pass three. Stale workers cannot overwrite newer progress.
 See [the scan protocol and limits](EVENT_DELIVERY.md#resumable-canonical-discovery-rehearsal).
 This is one sequential fixture task, not production scan scheduling or application delivery.
+
+
+The [canonical scan run](https://github.com/StrafeChat/deploy/actions/runs/50187539887) passed
+at `9c032e098fc373ce0c36f6315ca00a2e45f102d3`, along with configuration/image CI. Three
+completed passes committed fifteen pages: twelve original receipts, one late-row repair,
+then zero new effects. The interrupted page replay also added zero new effects. See
+[recorded results and limits](evidence/2026-12-18-recurring-canonical-scan.json). The next scan
+milestone is bounded token-range scheduling and recovery under competing/failed workers,
+not enabling production application replay.

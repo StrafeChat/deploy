@@ -1,0 +1,119 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "9c032e098fc373ce0c36f6315ca00a2e45f102d3",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50187539887",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50187541689",
+  "production_changed": false,
+  "recurring_scan": {
+    "source_partitions": 12,
+    "committed_pages": 15,
+    "repeated_page_new_effects": 0,
+    "first_pass_receipts": 12,
+    "second_pass_new_effects": 1,
+    "third_pass_new_effects": 0,
+    "completed_passes": 3,
+    "effect_before_progress_failure_kept_cursor": true,
+    "stale_worker_progress_refused": true,
+    "incompatible_cursor_refused": true,
+    "row_behind_cursor_repaired_next_pass": true
+  },
+  "proof": [
+    "full-ring canonical SELECT discovered twelve source partitions without a partition index or expected-row manifest",
+    "opaque page state, revision and completed-pass count persisted in Scylla",
+    "all second-page effects applied before injected interruption; durable progress remained unchanged",
+    "reconstructed scanner reread durable progress and repeated that page with zero new receipts",
+    "stale revision progress write and incompatible query contract refused",
+    "row inserted behind committed page cursor absent from first pass and recovered in second",
+    "third complete pass produced no new receipts; thirteen final receipts reread",
+    "empty intermediate page, partial-read failure, receipt uncertainty, save uncertainty and page-budget fences covered in local race tests"
+  ],
+  "consistency": {
+    "source_effect_progress": "QUORUM",
+    "conditional_receipts_and_progress": "global SERIAL",
+    "schema_metadata": "ONE, local table UUID only; not data authority or cluster schema agreement"
+  },
+  "parent_rehearsal": {
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "paused_writer": {
+      "captured_timestamp": "2026-12-18T00:01:53.024124824Z",
+      "cursor_before_late_write": "3e265506-fa76-11f1-8080-808080808080",
+      "late_cdc_position": "3b201cd8-fa76-11f1-6ca0-664a38abdd6f",
+      "acknowledged_base_row_present": true,
+      "missed_by_forward_cdc_reader": true,
+      "first_repair_new_receipts": 1,
+      "second_repair_new_receipts": 0,
+      "logical_receipts_applied": {
+        "after-repair": 1,
+        "anchor": 1,
+        "fence": 1,
+        "late": 1
+      },
+      "cdc_callbacks": {
+        "paused-after-late-fence": 1,
+        "paused-after-repair": 1,
+        "paused-anchor": 1
+      }
+    },
+    "quorum_loss": {
+      "reader_poll_authority_failures": 6070,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 32472,
+      "confirmed_checkpoints_after_fenced_interval": 32472,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "checkpointing": {
+      "confirmed_total": 39641,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1850986,
+      "empty_coalesced": 1811353,
+      "empty_interval_seconds": 5,
+      "empty_saved": 39633,
+      "handled_saved": 8
+    }
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "synthetic immutable table only; not application event delivery or a production background scanner",
+    "one sequential full-ring task; parallel token-range scheduling, fairness, ownership and takeover remain open",
+    "interruption injected before progress, scanner object reconstructed; not a separate-process kill for this new phase",
+    "revision CAS prevents stale progress writes, not repeated external actions or exclusive worker ownership",
+    "paging contract binds query/protocol/page size/local source table UUID; live schema/topology upgrade safety not certified",
+    "no snapshot, finite detection-latency guarantee, historical edit/delete recovery or coverage of rows removed before scanning",
+    "retention, authorization before delivery, actual publisher integration, READY and external effects remain open",
+    "tiny pages and row cap are fixture limits; byte budgets, capacity and WAN latency remain unmeasured",
+    "single-host logical datacenters; no production changes or new hosts"
+  ]
+}
