@@ -277,6 +277,12 @@ record 'range_source_progress_and_handoff_refuse_without_quorum_then_recover'
 docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=uncertain -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/uncertain-transitions.jsonl" 2>&1
 cat "$work/uncertain-transitions.jsonl"
 record 'uncertain_handoff_and_checkpoint_resolve_with_serial_reads'
+if docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=durable -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/durable-plans.jsonl" 2>&1; then
+  cat "$work/durable-plans.jsonl"
+else
+  cat "$work/durable-plans.jsonl"; exit 1
+fi
+record 'durable_plans_recovered_by_fresh_processes_after_controller_sigkill'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null

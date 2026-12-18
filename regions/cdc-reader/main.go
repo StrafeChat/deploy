@@ -147,6 +147,15 @@ func run() error {
 	}
 	defer session.Close()
 	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "durable":
+		return durableRehearsal(context.Background(), session)
+	case "durable-crash", "durable-recover":
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		defer cancel()
+		if os.Getenv("REGIONAL_RANGE_FAULT") == "durable-crash" {
+			return durableControllerChild(ctx, session)
+		}
+		return durableRecoveryChild(ctx, session)
 	case "uncertain":
 		return uncertainRehearsal(context.Background(), session)
 	case "controller":

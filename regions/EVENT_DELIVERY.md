@@ -750,3 +750,53 @@ response suppression from actual network/Paxos fault injection. Expected transit
 remain in caller memory. Next is durable attempt identity and expected state across
 controller restart, with safe recovery rather than blind resubmission; restartable scheduling
 and operational takeover policy still follow. Production remains unchanged.
+
+## Durable same-row recovery plans across controller death
+
+The separate `REGIONAL_RANGE_FAULT=durable` phase extends only the synthetic progress
+schema. New tasks use a plan-aware protocol with one pending or completed plan per range,
+in the **same row** as owner, epoch and cursor. Legacy fixture tasks remain separate; raw
+legacy writers must never be mixed into these planned tasks. This is not production
+mutation/outbox integration or a new application journal.
+
+A versioned plan stores its random id, task id and exact before/after ownership/position.
+It contains cursor/identity metadata, never a second copy of source message content. JSON
+is capped at 64 KiB, rejects unknown/trailing fields and is validated against the regenerated
+source query/table UUID/protocol/receipt-table contract. Corrupt data, changed contracts,
+wrong tasks, inconsistent slots and superseded ownership refuse recovery. Plan bodies and
+opaque cursor bytes are never logged or passed through child environment variables.
+
+Staging conditionally fills a vacant pending slot while matching owner/epoch/revision and
+contract. Applying the plan is one global SERIAL/QUORUM LWT on that row: owner/cursor advance,
+the exact pending id/body are checked, the pending slot is cleared and the plan moves into
+the completion slot atomically. There is no independent write between cursor advancement
+and recording its completion. A new plan cannot overwrite an unacknowledged completion.
+After a global SERIAL read confirms the exact completed result, conditional retirement
+clears the completion metadata. Slots are bounded and retained until resolution/acknowledgement;
+there is no TTL that silently erases unfinished work. Logical removal does not promise
+physical erasure from commit logs, tombstones or backups.
+
+A fresh recovery process reads the whole row at global SERIAL. A valid pending plan is
+applied with its original conditional preconditions; an exact completed plan is recognized
+without applying twice. Every read/write failure stops without deleting uncertain state.
+After verifying completion, the process retires it. A delayed original plan can neither
+reapply nor restage after retirement because its id, owner/epoch and revision preconditions
+are stale. Concurrent recovery can conservatively stop on a conflict; it does not reset
+progress or infer rollback.
+
+The orchestrator starts and SIGKILLs three owned controller processes at acknowledged
+barriers: staged handoff before application, committed checkpoint before acknowledgement,
+and staged checkpoint before application (with receipts already durable). Three distinct
+replacement executables open fresh database sessions. They receive only task ids and
+regenerate the query contract; no original plan, owner or cursor is supplied in memory,
+arguments, environment or barrier files. Replacements must classify pending versus completed
+correctly, retire metadata, reject stale plan replay and finish two scans with thirty-seven
+receipts per task and zero new effects in pass two. Handoff recovery must reach epoch two
+once; checkpoint recovery must keep epoch one.
+
+This runs after all CDC retention assertions under its own two-minute deadline. Existing
+log retention, production schema and migrations are unchanged. Covered crash points are
+acknowledged staging/commit barriers; actual lost wire acknowledgements, quorum loss during
+plan-stage/retire, concurrent recoverers, task discovery, automatic takeover, restartable
+scheduling and fair repeated coverage remain open. External side effects, application
+permissions, edits/deletes and retention still require their own delivery protocol.

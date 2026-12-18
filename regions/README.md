@@ -278,3 +278,14 @@ Global SERIAL outcome reads also refused without quorum. See
 [evidence and limits](evidence/2026-12-18-uncertain-transitions.json). Next is preserving
 attempt identity and expected state durably across controller restart. This is still
 isolated preparation; application replay and production rollout remain gated.
+
+## Durable controller restart rehearsal
+
+The `REGIONAL_RANGE_FAULT=durable` phase stores a bounded pending/completed transition plan
+beside the synthetic owner/cursor. One conditional write advances progress and records
+completion together. Three controllers are SIGKILLed at staging/commit barriers, and three
+fresh replacement processes recover using only task ids and database state. Each must
+reject stale plans, retire acknowledged metadata and converge on thirty-seven receipts
+across two passes. See [the same-row protocol and limits](EVENT_DELIVERY.md#durable-same-row-recovery-plans-across-controller-death).
+This remains an isolated protocol experiment; production mutation journals and scheduler
+discovery/takeover are not implemented by it.
