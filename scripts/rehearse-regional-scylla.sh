@@ -233,6 +233,47 @@ fi
 cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.expiry_probe WHERE key='expires-from-log';" > "$work/expiry-base.txt"
 grep -Fq 'base-remains' "$work/expiry-base.txt"
 record 'actual_cdc_expiry_fences_known_manifest_while_base_row_remains'
+# Separate process/deadline after CDC capture/retention assertions. Source rows in
+# scan_source have no TTL, so this longer fault phase never extends CDC policy.
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=controller -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/range-faults.jsonl" 2>&1 &
+rangefault_pid=$!
+for attempt in $(seq 1 100); do
+  if docker exec "$third" test -f /tmp/strafe-range-fault/quorum-ready; then break; fi
+  if ! kill -0 "$rangefault_pid" 2>/dev/null || [ "$attempt" = 100 ]; then
+    cat "$work/range-faults.jsonl"; echo 'Range fault worker did not reach outage barrier' >&2; exit 1
+  fi
+  sleep 2
+ done
+docker stop -t 10 "$dallas" "$germany" >/dev/null
+cql "$third" 'SELECT data_center FROM system.local;' > "$work/range-fault-survivor.txt"
+if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" > "$work/range-fault-quorum-refused.txt" 2>&1; then
+  echo 'Range fault survivor acknowledged without quorum' >&2; exit 1
+fi
+grep -Eq 'Unavailable|ReadTimeout|ReadFailure|OperationTimedOut' "$work/range-fault-quorum-refused.txt"
+docker exec "$third" touch /tmp/strafe-range-fault/quorum-down
+for attempt in $(seq 1 60); do
+  if docker exec "$third" test -f /tmp/strafe-range-fault/quorum-checked; then break; fi
+  if ! kill -0 "$rangefault_pid" 2>/dev/null || [ "$attempt" = 60 ]; then
+    cat "$work/range-faults.jsonl"; echo 'Range fault worker did not refuse unavailable authority' >&2; exit 1
+  fi
+  sleep 2
+ done
+docker start "$dallas" "$germany" >/dev/null
+ready "$dallas"
+ready "$germany"
+for attempt in $(seq 1 40); do
+  if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" > "$work/range-fault-quorum-restored.txt" 2>&1; then break; fi
+  if [ "$attempt" = 40 ]; then echo 'Range fault quorum did not recover' >&2; exit 1; fi
+  sleep 2
+ done
+docker exec "$third" touch /tmp/strafe-range-fault/quorum-restored
+if wait "$rangefault_pid"; then
+  cat "$work/range-faults.jsonl"
+else
+  cat "$work/range-faults.jsonl"; exit 1
+fi
+record 'range_worker_sigkill_replays_without_duplicate_receipts'
+record 'range_source_progress_and_handoff_refuse_without_quorum_then_recover'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null

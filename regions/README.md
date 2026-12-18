@@ -239,3 +239,13 @@ and replay produced no new receipts. Small ranges completed before the hot range
 [evidence and remaining limits](evidence/2026-12-18-token-range-handoff.json). Next are actual
 process-death and quorum-loss tests during handoff, plus restartable scheduling and a safe
 takeover policy. No production service or regional infrastructure was changed.
+
+## Worker crash and quorum-loss fault phase
+
+The rehearsal now runs a separate range-fault controller after the CDC retention tests.
+It SIGKILLs only its own child worker after acknowledged receipts and before its checkpoint,
+replays the interrupted page under a replacement owner, then stops two disposable data
+replicas. Source reads, progress reads, checkpoints and handoffs must refuse without quorum.
+After restoration, owner and saved position are reread before continuation; two passes must
+converge without duplicate receipts. See [the fault protocol and limits](EVENT_DELIVERY.md#worker-process-death-and-ownership-quorum-loss-rehearsal).
+Automatic takeover and ambiguous commits are not certified by this phase.

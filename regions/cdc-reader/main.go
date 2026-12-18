@@ -146,6 +146,17 @@ func run() error {
 		return err
 	}
 	defer session.Close()
+	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "controller":
+		return rangeFaultController(context.Background(), session)
+	case "crash-worker":
+		ctx, cancel := context.WithTimeout(context.Background(), 180*time.Second)
+		defer cancel()
+		return faultCrashChild(ctx, session)
+	case "":
+	default:
+		return errors.New("unknown isolated range fault mode")
+	}
 	for _, q := range []string{"CREATE TABLE regional_fixture.bounded_probe (key text PRIMARY KEY,value text) WITH cdc = {'enabled':true,'ttl':600}", "CREATE TABLE regional_fixture.bounded_receipts (id text PRIMARY KEY,marker text)"} {
 		if err := session.Query(q).Exec(); err != nil {
 			return err

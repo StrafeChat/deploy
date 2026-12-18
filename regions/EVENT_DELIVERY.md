@@ -630,3 +630,42 @@ recurring scheduling across controller restart and independent failed-range isol
 not implemented. Next fault gates are actual worker-process death and loss of quorum
 during ownership/progress transitions, followed by a durable operational takeover policy.
 Production remains unchanged; passing this fixture does not enable application replay.
+
+## Worker process death and ownership quorum-loss rehearsal
+
+A separate `REGIONAL_RANGE_FAULT=controller` execution runs after the CDC capture,
+closed-manifest replay and actual-expiry assertions. It has a three-minute deadline and
+uses the retained immutable scan source; it does not increase CDC retention or the
+existing reader's nine-minute deadline. The shell still owns only disposable containers,
+networks and volumes. No production process, environment, schema or data is touched.
+
+The controller creates a separate synthetic receipt table and progress task, then starts
+one child of its own executable. The child opens its own Scylla session and scans one page.
+After all conditional receipts have been acknowledged, a file barrier blocks its checkpoint.
+The parent kills **that child only**, joins it, and requires an OS SIGKILL exit status.
+It rereads unchanged durable progress, explicitly hands ownership to a replacement epoch,
+and repeats the interrupted page with zero new receipts before saving its position.
+This is a real process kill, unlike the preceding goroutine-pause handoff experiment.
+
+Once partial-pass progress is saved, a shell barrier stops Dallas and Germany. The two
+third-DC nodes still hold only one data replica per partition. A surviving-node probe must
+prove that Scylla itself refuses global QUORUM. The controller separately requires database
+availability errors from its source page query, owned-progress read, conditional checkpoint
+and conditional handoff. A stale-owner conflict, unrelated error or success does not count
+as the required quorum refusal. There is no ONE/LOCAL_QUORUM fallback or ownership TTL.
+
+The shell restores both nodes and proves a successful global QUORUM read before releasing
+the controller. The controller rereads owner/epoch, revision, pass, contract and page state;
+all must match the saved partial-pass position. It never assumes a failed request rolled
+back. Only then may another explicit handoff proceed. Two complete passes must converge
+on thirty-seven receipts, with no new receipts in pass two. The killed identity must fail
+both owned-progress reads and checkpoint writes after recovery.
+
+This tests complete quorum unavailability after two nodes are confirmed stopped. It does
+not inject a lost acknowledgement after a Paxos proposal/commit, crash inside Scylla, a
+one-way WAN partition, disk loss or restoration from backup. Those ambiguous-commit and
+storage cases need separate tests. The controller still triggers handoffs explicitly;
+automatic failure detection, restartable scheduling, fairness across repeated passes and
+an operational takeover policy remain open. Progress fencing still does not fence external
+side effects; receipts are the synthetic effects. Application authorization, edits/deletes,
+retention and publisher integration remain gated. Production remains unchanged.
