@@ -214,6 +214,51 @@ try {
     await eventually(async()=>{try{return (await req(region,alice.token,'GET','/users/@me')).status===200}catch{return false}},'killed API restarts after node lease expiry',90000)
   }
 
+  // Private-room projection uses the shared room pointer, not stale per-person
+  // preview copies. Ciphertext stays opaque; read cursors/preferences are personal.
+  const pmSeed=await send(D,alice,pm.id,{ciphertext:'OPAQUE-PM-SEED',sender_device_id:'1'})
+  await must(G,bob.token,'POST',`/rooms/${pm.id}/ack`,{message_id:String(pmSeed.id)})
+  await must(G,bob.token,'PATCH',`/rooms/${pm.id}/notify-settings`,{muted:true,notify_mode:2})
+  const privateList=async(region,user)=>await must(region,user.token,'GET','/rooms')
+  const pmIn=rows=>rows.find(r=>String(r.id)===String(pm.id))
+  check(String(pmIn(await privateList(G,bob)).last_message_id)===String(pmSeed.id),'healthy encrypted PM sidebar uses canonical room preview')
+  let pmCrashID
+  for(const operation of ['create','delete']) {
+    const faultDir=work+'/fault/dallas'
+    for(const file of ['arm','claimed','ready']) fs.rmSync(faultDir+'/'+file,{force:true})
+    fs.writeFileSync(faultDir+'/arm',operation+' '+pm.id)
+    const path=`/rooms/${pm.id}/messages`+(operation==='create'?'':'/'+pmCrashID)
+    const pending=req(D,alice.token,operation==='create'?'POST':'DELETE',path,operation==='create'?{ciphertext:'OPAQUE-PM-CRASH',sender_device_id:'1'}:undefined).catch(()=>({status:0}))
+    await eventually(()=>fs.existsSync(faultDir+'/ready'),'PM '+operation+' commit barrier')
+    const id=fs.readFileSync(faultDir+'/ready','utf8').trim()
+    if(operation==='create') pmCrashID=id
+    check(id===pmCrashID,'PM '+operation+' barrier identifies committed mutation')
+    docker('kill','--signal','KILL',ids.DALLAS_API)
+    check((await pending).status===0,'PM '+operation+' API dies before acknowledgement')
+    check(/cleared=[1-9]/.test(sweep(ids.GERMANY_API)),'PM '+operation+' pending marker discovered and recovered')
+    await eventually(()=>gd.closed&&gg.closed,'PM recovery invalidates both participant sockets')
+    const expected=operation==='create'?pmCrashID:String(pmSeed.id)
+    const sidebar=pmIn(await privateList(G,bob))
+    check(sidebar&&String(sidebar.last_message_id)===expected&&String(sidebar.last_read_message_id)===String(pmSeed.id)&&sidebar.muted===true&&sidebar.notify_mode===2,'PM '+operation+' sidebar repairs preview while preserving read and notification state')
+    const ciphertext=await history(G,bob,pm.id)
+    check(!ciphertext.some(m=>m.plaintext)&&ciphertext.some(m=>String(m.id)===String(pmSeed.id)&&m.ciphertext==='OPAQUE-PM-SEED'),'PM '+operation+' recovery keeps ciphertext opaque')
+    gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+    const mine=pmIn(gd.ready.rooms||[]);const theirs=pmIn(gg.ready.rooms||[])
+    check(mine&&theirs&&String(mine.last_message_id)===expected&&String(theirs.last_message_id)===expected,'PM '+operation+' both participants receive canonical sidebar pointer in READY')
+    check(/cleared=0/.test(sweep(ids.GERMANY_API))&&!gd.closed&&!gg.closed,'PM '+operation+' repeated recovery is a no-op for healthy sockets')
+    docker('start',ids.DALLAS_API)
+    await eventually(async()=>{try{return (await req(D,alice.token,'GET','/users/@me')).status===200}catch{return false}},'PM writer API restart',90000)
+  }
+  await must(D,alice.token,'DELETE',`/rooms/${pm.id}/messages/${pmSeed.id}`)
+  check(pmIn(await privateList(G,bob)).last_message_id==null,'empty encrypted PM sidebar has no stale preview')
+  const group=await must(D,alice.token,'POST','/rooms',{recipient_ids:[bob.id],name:'Private recovery group'})
+  check(group.e2ee_enabled===true,'group PM encryption default remains enabled')
+  await send(D,alice,group.id,{ciphertext:'OPAQUE-GROUP-PM',sender_device_id:'1'})
+  await must(D,alice.token,'DELETE',`/rooms/${group.id}/participants/${bob.id}`)
+  sweep(ids.GERMANY_API)
+  check(!(await privateList(G,bob)).some(r=>String(r.id)===String(group.id)),'recovery does not restore removed group PM membership')
+  check((await req(G,bob.token,'GET',`/rooms/${group.id}/messages`)).status===403,'removed group PM member cannot fetch recovered history')
+
   // Shared Redis remains healthy throughout these region-loss checks. This does
   // not claim independent Redis failover or durable publication replay.
   docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
@@ -233,7 +278,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space room previews, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space and private room previews with personal-state preservation, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

@@ -285,3 +285,45 @@ repairs local space-text previews, without changing anyone's read cursor. Next a
 participant preview indexes and safe read/mention-state recovery; those counters must not
 be blindly replayed. Other writer coverage, client merge behavior, capacity, shared Redis,
 objects, voice, independent hosts, fencing and rollout remain gates. Production is unchanged.
+
+
+## Local PM and group-PM preview recovery
+
+The preview candidate now also supports local PMs (including self-notes) and group PMs
+that have no federation room mapping. It uses the same existing room UUID and conditional
+identity/revision write, with a nullable space identity. It reads only message IDs and
+deleted timestamps; encrypted content stays opaque. No migration beyond 067 is added.
+Mapped private rooms retain their legacy path; a private room that becomes federated loses
+its local projection stamp in sidebar reads, using bounded batched mapping lookups.
+
+For a successfully projected private room, sidebar REST and READY use the shared room's
+last-message pointer, including an explicit empty result, instead of the duplicated cached
+`rooms_by_user.last_message_id`. The existing per-person row still supplies membership,
+read cursor, mention baseline, mute and notification preferences. Its preview copy is not
+rewritten by recovery. This removes a multi-partition preview fanout from the recovery path,
+rather than risking half-written rows or recreating a row for a removed member. An unstamped
+room or disabled recovery flag keeps the previous sidebar behavior. Recovered private rooms
+are additionally checked against current participants before sidebar inclusion; a failed
+participant read cannot admit a removed person through a stale per-person row.
+
+Ordinary private-room last-message update/clear calls use the canonical room projection
+under the opt-in flag. Completing an ordinary mutation or running either recovery command
+repairs that projection before exact marker completion. The normal deletion event uses the
+canonical surviving pointer. No read cursor is advanced or rolled back, no mute/notification
+setting is overwritten, and no counter increment is replayed by this repair. User-created
+PM and group-PM encryption defaults and their existing key-sharing rules remain intact.
+
+Live tests cover private-room revision races, empty history, stale per-person preview data,
+personal-state preservation, no row recreation for a stale removed-member fanout, mapped-room
+exclusion and sidebar filtering. The expanded regional fixture kills the PM writer after
+create/delete commits, repairs through Germany, checks both participants' READY/sidebar
+pointers, preserves the recipient's read and notification settings, and confirms ciphertext
+stays opaque. It also verifies empty PM previews and group-PM removal after a recovery pass.
+These are server metadata tests, not actual client ratchet/decryption certification.
+
+The finite sweeper remains explicitly invoked, with both flags off by default. Every backend
+writer must participate before enabling it. Legacy raw cached preview copies may remain
+stale on disk and are intentionally ignored only for a trusted local projection. Read/mention
+counter recovery, other effect/writer coverage, markerless backfill, actual clients, capacity,
+shared Redis, independent hosts, voice, objects and rollout remain gates. Production is
+unchanged.
