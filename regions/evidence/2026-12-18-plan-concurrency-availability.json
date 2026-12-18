@@ -1,0 +1,114 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "df9ba9e70a5b34d44483c66308babfc39c0d45a9",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50219503973",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50219503745",
+  "production_changed": false,
+  "plan_faults": {
+    "independent_process_races": {
+      "commit": [
+        {
+          "won": true,
+          "fenced": false
+        },
+        {
+          "won": false,
+          "fenced": true
+        }
+      ],
+      "recover": [
+        {
+          "won": true,
+          "fenced": false
+        },
+        {
+          "won": false,
+          "fenced": true
+        }
+      ],
+      "retire": [
+        {
+          "won": true,
+          "fenced": false
+        },
+        {
+          "won": false,
+          "fenced": true
+        }
+      ],
+      "stage": [
+        {
+          "won": true,
+          "fenced": false
+        },
+        {
+          "won": false,
+          "fenced": true
+        }
+      ]
+    },
+    "post_outage_recovery_exact_and_slots_empty": true,
+    "race_progress_advanced_once": true,
+    "restored_progress_and_plan_slots_unchanged": true,
+    "result": "PASS",
+    "retire_refused_without_quorum": true,
+    "retire_reply_suppressed_then_empty_slots_and_exact_progress_observed": true,
+    "retired_plan_replay_fenced": true,
+    "scope": "single conditional-operation races, adapter-suppressed replies, actual quorum unavailability; no autonomous takeover or wire/Paxos interruption certification",
+    "serial_resolution_refused_without_quorum": true,
+    "stage_refused_without_quorum": true,
+    "stage_reply_suppressed_then_exact_plan_recovered": true
+  },
+  "independent_contender_processes": 8,
+  "rehearsal_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "uncertain_handoff_and_checkpoint_resolve_with_serial_reads",
+    "durable_plans_recovered_by_fresh_processes_after_controller_sigkill",
+    "scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work",
+    "competing_plan_stage_commit_retire_and_recovery_processes_have_one_winner",
+    "lost_plan_stage_and_retirement_replies_preserve_exact_authoritative_recovery",
+    "plan_stage_and_retirement_refuse_without_quorum_then_recover_exact_state",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "local_checks": [
+    "go test -race ./...",
+    "go vet ./...",
+    "bash -n scripts/rehearse-regional-scylla.sh",
+    "git diff --check"
+  ],
+  "consistency": {
+    "canonical_progress_and_plan_reads": "global SERIAL",
+    "stage_commit_retirement": "global SERIAL LWT with global QUORUM acknowledgement"
+  },
+  "limits": [
+    "Synthetic ownership-only transitions on disposable Scylla nodes; no production data or publishers changed.",
+    "Contenders are synchronized after reading the same canonical row. These are bounded races, not arbitrary concurrent scheduler startup.",
+    "Successful stage/retire acknowledgement suppression occurs at the adapter boundary, not on the wire or mid-Paxos.",
+    "Actual quorum outage begins before stage/retire submission; no in-flight request interruption certified.",
+    "Unchanged state after restoration is observed explicitly, not inferred from errors or asserted as a general rollback guarantee.",
+    "No autonomous owner-death detection, takeover policy, leases or repeated-crash fairness certified.",
+    "Application message recovery, shared production jobs/IDs, uploads, voice, independent-host WAN tests and rollout remain gated."
+  ]
+}

@@ -329,3 +329,16 @@ retire attempts. Canonical reads after restoration must preserve exact progress 
 slots before continuation. See [protocol and limits](EVENT_DELIVERY.md#competing-plan-recovery-and-unavailable-stagingretirement).
 These are bounded synthetic transition tests; automatic regional takeover and full
 application delivery remain separate launch gates.
+
+The [plan-fault rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50219503973)
+passed at `df9ba9e70a5b34d44483c66308babfc39c0d45a9`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50219503745).
+Eight independent processes produced one winner and one fenced contender for each of
+staging, commit, retirement and complete recovery. Suppressed replies preserved exact
+canonical recovery. Stage/retire/SERIAL reads refused without quorum; restored plan slots
+and progress matched before explicit continuation, and both tasks recovered exactly.
+All earlier fault phases passed. See [evidence and scope](evidence/2026-12-18-plan-concurrency-availability.json).
+Next is defining and testing scheduler takeover authority and bounded scheduling under
+competing startup/repeated failures; these operation-level races alone do not authorize
+automatic regional takeover. Application delivery and the remaining launch gates still apply.
+Production is unchanged.

@@ -894,3 +894,17 @@ its own four-minute deadline. It does not certify arbitrary concurrent scheduler
 unattended owner-death detection, leases, dynamic campaign configuration, fairness under
 repeated crashes, real wire/Paxos interruption, or application side effects. Production
 schemas, encryption keys, publishers and infrastructure remain unchanged.
+
+[The plan concurrency/availability run](https://github.com/StrafeChat/deploy/actions/runs/50219503973)
+passed at `df9ba9e70a5b34d44483c66308babfc39c0d45a9`. Each of four independent-process
+pairs had one successful operation and one ownership conflict, including complete recovery
+from the same observed pending row. Progress advanced once. A suppressed stage reply left
+the exact recoverable plan; a suppressed retirement reply left empty slots and exact
+committed progress, with stale replay refused. During actual quorum loss, stage, retirement
+and SERIAL resolution all refused. After restoration, all saved progress and slot fields
+matched pre-outage observations before explicit continuation; both tasks then recovered
+with exact expected progress and empty slots. Earlier fault phases, local race tests, vet
+and configuration/image CI passed. [Recorded results and limits](evidence/2026-12-18-plan-concurrency-availability.json)
+distinguish adapter reply suppression from actual quorum unavailability. Scheduler-level
+takeover authority, arbitrary competing startup and repeated-failure scheduling remain
+open, alongside application delivery. No production topology or schema was changed.
