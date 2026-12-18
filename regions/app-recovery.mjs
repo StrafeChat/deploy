@@ -258,6 +258,12 @@ try {
   sweep(ids.GERMANY_API)
   check(!(await privateList(G,bob)).some(r=>String(r.id)===String(group.id)),'recovery does not restore removed group PM membership')
   check((await req(G,bob.token,'GET',`/rooms/${group.id}/messages`)).status===403,'removed group PM member cannot fetch recovered history')
+  // Membership reconciliation may close an old socket after removal. Use fresh
+  // authorized subscriptions for the independent region-loss checks below.
+  gd.ws.close();gg.ws.close()
+  await eventually(()=>gd.closed&&gg.closed,'fresh observers after group PM leave')
+  gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+  check(!(gg.ready.rooms||[]).some(r=>String(r.id)===String(group.id)),'fresh READY does not restore departed group PM membership')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
   // not claim independent Redis failover or durable publication replay.
