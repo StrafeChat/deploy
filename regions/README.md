@@ -319,3 +319,13 @@ restart committed zero pages/effects. All earlier fault phases passed. See
 [results and limits](evidence/2026-12-18-restartable-job-discovery.json). Next are concurrent
 recovery and plan-stage/retirement faults before defining unattended takeover. Actual
 application delivery and the remaining launch gates above still apply; production is unchanged.
+
+## Recovery-plan concurrency and availability rehearsal
+
+A separate plan-fault phase races independent processes through staging, commit, retirement
+and complete recovery, requiring one winner and one fenced contender each time. It also
+suppresses successful stage/retire replies, then removes database quorum during stage and
+retire attempts. Canonical reads after restoration must preserve exact progress and plan
+slots before continuation. See [protocol and limits](EVENT_DELIVERY.md#competing-plan-recovery-and-unavailable-stagingretirement).
+These are bounded synthetic transition tests; automatic regional takeover and full
+application delivery remain separate launch gates.

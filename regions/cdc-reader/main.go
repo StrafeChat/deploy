@@ -147,6 +147,10 @@ func run() error {
 	}
 	defer session.Close()
 	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "plan-faults":
+		return planFaultRehearsal(context.Background(), session)
+	case "plan-race-child":
+		return planRaceChild(context.Background(), session)
 	case "scheduler":
 		return schedulerRehearsal(context.Background(), session)
 	case "scheduler-crash", "scheduler-resume":

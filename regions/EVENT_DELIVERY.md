@@ -859,3 +859,38 @@ receipts numbered thirty-seven. Earlier fault phases, configuration/image CI, lo
 tests and vet passed. [Evidence](evidence/2026-12-18-restartable-job-discovery.json) records
 these observations and limits. Concurrent recovery and stage/retirement faults remain the
 next protocol checks; this does not certify unattended takeover or production delivery.
+
+## Competing plan recovery and unavailable staging/retirement
+
+The `REGIONAL_RANGE_FAULT=plan-faults` phase starts eight independent contender
+executables/sessions in four pairs. A barrier holds each pair after both have read the same
+canonical row. They race distinct handoff plans into the empty pending slot, commit the
+same pending plan, retire the same completion, and execute the complete recovery path from
+the same observed pending row. Each pair must have exactly one success and one ownership
+conflict. Saved progress must advance once per handoff, and the winning plan must remain
+identical through commit. Recovery from an observed row always uses that row's exact CAS
+preconditions; a loser stops rather than adopting another plan or retrying new work.
+
+The same fixture suppresses successful staging and retirement acknowledgements at the
+adapter boundary. Staging returns a timeout, then canonical recovery must find and apply
+the exact stored plan. Retirement returns a timeout, then a SERIAL read must show the exact
+after-state with empty plan slots. Stale staging, commit and retirement are refused. The
+caller does not infer success or rollback from the timeout, and this injection does not
+model an actual interrupted TCP connection or a Paxos round in flight.
+
+Two additional task rows isolate a staging attempt from a retirement attempt. Before the
+outage one has empty slots and the other holds an acknowledged completion. The script
+stops the Dallas and Germany disposable database nodes and verifies quorum unavailable.
+Staging, retirement and SERIAL outcome reads must all return availability errors. After
+both nodes return, authoritative reads must match every pre-outage progress and plan-slot
+field before explicit continuation. The original exact staging operation is then retried
+and recovered; the retained completion is recognized and retired. Both final rows must
+match their exact expected after-state with no retained plan. The unchanged observation
+is an assertion about this run, not a general guarantee that a timeout rolled back or that
+a delayed request can never arrive.
+
+This phase uses synthetic ownership transitions only, after the CDC retention tests, with
+its own four-minute deadline. It does not certify arbitrary concurrent scheduler startup,
+unattended owner-death detection, leases, dynamic campaign configuration, fairness under
+repeated crashes, real wire/Paxos interruption, or application side effects. Production
+schemas, encryption keys, publishers and infrastructure remain unchanged.

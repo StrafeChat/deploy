@@ -144,6 +144,12 @@ func recoverPlan(ctx context.Context, s *gocql.Session, task int, contract strin
 	if err != nil {
 		return durablePlan{}, false, err
 	}
+	return recoverObservedPlan(ctx, s, task, contract, row)
+}
+
+// A previously read row authorizes only its exact conditional transition. A
+// competing recovery may invalidate it; conflicts stop without adopting new work.
+func recoverObservedPlan(ctx context.Context, s *gocql.Session, task int, contract string, row durablePlanRow) (durablePlan, bool, error) {
 	p, pending, err := storedPlan(row, task, contract)
 	if err != nil {
 		return p, false, err

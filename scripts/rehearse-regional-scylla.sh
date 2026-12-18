@@ -289,6 +289,47 @@ else
   cat "$work/scheduler.jsonl"; exit 1
 fi
 record 'scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work'
+# Recovery-plan availability is tested separately from source checkpoint outages.
+docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=plan-faults -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/plan-faults.jsonl" 2>&1 &
+planfault_pid=$!
+for attempt in $(seq 1 100); do
+  if docker exec "$third" test -f /tmp/strafe-plan-faults/quorum-ready; then break; fi
+  if ! kill -0 "$planfault_pid" 2>/dev/null || [ "$attempt" = 100 ]; then
+    cat "$work/plan-faults.jsonl"; echo 'Plan fault controller did not reach outage barrier' >&2; exit 1
+  fi
+  sleep 2
+ done
+docker stop -t 10 "$dallas" "$germany" >/dev/null
+cql "$third" 'SELECT data_center FROM system.local;' > "$work/plan-fault-survivor.txt"
+if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" > "$work/plan-fault-quorum-refused.txt" 2>&1; then
+  echo 'Plan fault survivor acknowledged without quorum' >&2; exit 1
+fi
+grep -Eq 'Unavailable|ReadTimeout|ReadFailure|OperationTimedOut' "$work/plan-fault-quorum-refused.txt"
+docker exec "$third" touch /tmp/strafe-plan-faults/quorum-down
+for attempt in $(seq 1 60); do
+  if docker exec "$third" test -f /tmp/strafe-plan-faults/quorum-checked; then break; fi
+  if ! kill -0 "$planfault_pid" 2>/dev/null || [ "$attempt" = 60 ]; then
+    cat "$work/plan-faults.jsonl"; echo 'Plan fault controller did not refuse unavailable authority' >&2; exit 1
+  fi
+  sleep 2
+ done
+docker start "$dallas" "$germany" >/dev/null
+ready "$dallas"
+ready "$germany"
+for attempt in $(seq 1 40); do
+  if cql "$third" "CONSISTENCY QUORUM; SELECT value FROM regional_fixture.probe WHERE key='opaque-fixture';" > "$work/plan-fault-quorum-restored.txt" 2>&1; then break; fi
+  if [ "$attempt" = 40 ]; then echo 'Plan fault quorum did not recover' >&2; exit 1; fi
+  sleep 2
+ done
+docker exec "$third" touch /tmp/strafe-plan-faults/quorum-restored
+if wait "$planfault_pid"; then
+  cat "$work/plan-faults.jsonl"
+else
+  cat "$work/plan-faults.jsonl"; exit 1
+fi
+record 'competing_plan_stage_commit_retire_and_recovery_processes_have_one_winner'
+record 'lost_plan_stage_and_retirement_replies_preserve_exact_authoritative_recovery'
+record 'plan_stage_and_retirement_refuse_without_quorum_then_recover_exact_state'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null
