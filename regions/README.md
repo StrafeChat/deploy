@@ -308,3 +308,14 @@ replacement with only the group id and verifies a completed campaign restarts as
 See [protocol and limits](EVENT_DELIVERY.md#database-discovered-jobs-and-restartable-finite-scheduling).
 This is a frozen finite fixture campaign with explicit recovery startup; automatic regional
 takeover and production application delivery remain gated.
+
+The [scheduler rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50217563390)
+passed at `9bf17e0e8da2e392d8d70ac566bc9d93ecc1bf9c`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50217564898).
+Four random jobs were discovered, both unresolved plan states recovered, and a fresh
+process finished after scheduler SIGKILL with only the group id supplied. All thirty-seven
+receipts converged; an initially finished task stayed unchanged and a completed campaign
+restart committed zero pages/effects. All earlier fault phases passed. See
+[results and limits](evidence/2026-12-18-restartable-job-discovery.json). Next are concurrent
+recovery and plan-stage/retirement faults before defining unattended takeover. Actual
+application delivery and the remaining launch gates above still apply; production is unchanged.

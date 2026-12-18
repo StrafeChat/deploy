@@ -1,0 +1,90 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "9bf17e0e8da2e392d8d70ac566bc9d93ecc1bf9c",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50217563390",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50217564898",
+  "production_changed": false,
+  "scheduler": {
+    "already_finished_job_unchanged": true,
+    "final_receipts": 37,
+    "finished_campaign_restart": {
+      "discovered_jobs": 4,
+      "pending_plans_recovered": 0,
+      "completed_plans_recognized": 0,
+      "pages_committed": 0,
+      "new_receipts": 0,
+      "finished_jobs": 4
+    },
+    "first_process": {
+      "discovered_jobs": 4,
+      "pending_plans_recovered": 1,
+      "completed_plans_recognized": 1,
+      "pages_committed": 1,
+      "new_receipts": 3,
+      "finished_jobs": 0
+    },
+    "random_job_ids_discovered": 4,
+    "replacement_received_only_group_id": true,
+    "result": "PASS",
+    "resumed_process": {
+      "discovered_jobs": 4,
+      "pending_plans_recovered": 0,
+      "completed_plans_recognized": 0,
+      "pages_committed": 23,
+      "new_receipts": 27,
+      "finished_jobs": 4
+    },
+    "scheduler_killed_with_sigkill": true,
+    "scope": "immutable fixture campaign metadata; explicit replacement startup, not autonomous failure detection"
+  },
+  "rehearsal_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "uncertain_handoff_and_checkpoint_resolve_with_serial_reads",
+    "durable_plans_recovered_by_fresh_processes_after_controller_sigkill",
+    "scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "local_checks": [
+    "go test -race ./...",
+    "go vet ./...",
+    "bash -n scripts/rehearse-regional-scylla.sh",
+    "git diff --check"
+  ],
+  "consistency": {
+    "discovery": "global QUORUM manual paging",
+    "authoritative_job_reads": "global SERIAL",
+    "plan_writes": "global SERIAL LWT with global QUORUM acknowledgement"
+  },
+  "limits": [
+    "Synthetic immutable fixture campaign only; no production schema, messages or publishers changed.",
+    "Explicit replacement startup after known process death; no automatic owner-death detection or safe concurrent schedulers certified.",
+    "Discovery is not a snapshot; campaign configuration is frozen during the test.",
+    "Bounded to 128 discovery rows/pages, 16 campaign jobs and 128 source page turns; not a scalable production job registry.",
+    "Finite target-pass scheduling; continuous renewal and fairness under repeated crashes remain open.",
+    "Plan staging/retirement fault matrix, concurrent recovery and real wire acknowledgement loss remain open.",
+    "Receipt idempotence does not certify arbitrary external effects or application delivery.",
+    "One disposable runner does not certify independent-region WAN latency, replicated uploads, regional voice or full-app failover."
+  ]
+}

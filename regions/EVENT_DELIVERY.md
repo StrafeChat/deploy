@@ -848,3 +848,14 @@ repeated crashes, concurrent schedulers and unattended owner-death detection rem
 Replacement startup is operator-controlled after the old process is known dead. This does
 not authorize automatic takeover on a timeout. Source content, production schema,
 application delivery and live infrastructure remain unchanged.
+
+[The scheduler run](https://github.com/StrafeChat/deploy/actions/runs/50217563390) passed at
+`9bf17e0e8da2e392d8d70ac566bc9d93ecc1bf9c`. The first process discovered four random tasks,
+resolved one pending and one completed plan, and committed one page before SIGKILL. Its
+replacement received only the group id, discovered all four and committed twenty-three
+remaining pages. The seeded finished task was untouched. A third fresh invocation discovered
+all four finished tasks with zero pages or effects and no changed progress. Final immutable
+receipts numbered thirty-seven. Earlier fault phases, configuration/image CI, local race
+tests and vet passed. [Evidence](evidence/2026-12-18-restartable-job-discovery.json) records
+these observations and limits. Concurrent recovery and stage/retirement faults remain the
+next protocol checks; this does not certify unattended takeover or production delivery.
