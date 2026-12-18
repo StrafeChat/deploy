@@ -327,3 +327,28 @@ stale on disk and are intentionally ignored only for a trusted local projection.
 counter recovery, other effect/writer coverage, markerless backfill, actual clients, capacity,
 shared Redis, independent hosts, voice, objects and rollout remain gates. Production is
 unchanged.
+
+
+## PM sidebar preview recovery verified
+
+The [private-preview rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50308776406)
+passed **70 regional assertions** at deploy `aa67f50053db6d3aeee47bf757753ee4eef2d39d`,
+using equinox `659f0fc75a42193e83473a2a7af52ccb81d0f7cb`. Encrypted PM create/delete
+writer crashes recovered through the surviving API. Both participants' fresh READY/sidebar
+pointers matched canonical history, with the recipient's read cursor and mute/notification
+settings preserved. Empty PM previews cleared, departed group-PM membership stayed absent
+from sidebar/READY, and history access remained forbidden. Earlier space-room, privacy,
+failed-publication and either-region outage checks also passed.
+
+Ten live repository test groups passed, including separate PM/group PM revision-race
+subcases, stale personal preview copies, no removed-row recreation and mapped-room exclusion.
+[Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50308192564),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50308192799)
+and [deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50308774476) passed.
+No migration beyond 067 was needed. See [evidence](evidence/2026-12-18-private-preview-recovery.json).
+
+The repair uses the shared canonical room pointer for trusted local private-room sidebars;
+it deliberately leaves duplicate raw preview caches and personal state untouched. Read/mention
+effect recovery is next. Other writer coverage, markerless backfill, actual clients, capacity,
+shared Redis, objects, voice, independent hosts, fencing and rollout remain gates. Both flags
+remain off by default and no production scheduler runs. Production is unchanged.
