@@ -291,6 +291,10 @@ func planFaultRehearsal(parent context.Context, s *gocql.Session) error {
 	if err != nil {
 		return err
 	}
+	grantProbe, err := prepareGrantOutage(ctx, s)
+	if err != nil {
+		return err
+	}
 	if err := os.WriteFile(planFaultRoot+"/quorum-ready", []byte("stage empty; retirement completion durable"), 0600); err != nil {
 		return err
 	}
@@ -308,6 +312,9 @@ func planFaultRehearsal(parent context.Context, s *gocql.Session) error {
 		if err := attempt.run(); !availabilityError(err) {
 			return fmt.Errorf("%s without quorum: expected availability error, got %v", attempt.name, err)
 		}
+	}
+	if err := grantProbe.refuse(ctx, s); err != nil {
+		return err
 	}
 	if err := os.WriteFile(planFaultRoot+"/quorum-checked", []byte("stage/retire/SERIAL unavailable"), 0600); err != nil {
 		return err
@@ -345,8 +352,14 @@ func planFaultRehearsal(parent context.Context, s *gocql.Session) error {
 			return errors.New("post-outage recovery lost exact progress")
 		}
 	}
+	if err := grantProbe.restore(ctx, s); err != nil {
+		return err
+	}
 	return json.NewEncoder(os.Stdout).Encode(map[string]any{
-		"result": "PASS", "independent_process_races": races, "race_progress_advanced_once": true,
+		"result": "PASS",
+		"grant_issue_and_consume_refused_without_quorum":       true,
+		"restored_grant_authority_unchanged_then_claimed_once": true,
+		"independent_process_races":                            races, "race_progress_advanced_once": true,
 		"stage_reply_suppressed_then_exact_plan_recovered": true, "retire_reply_suppressed_then_empty_slots_and_exact_progress_observed": true, "retired_plan_replay_fenced": true,
 		"stage_refused_without_quorum": true, "retire_refused_without_quorum": true, "serial_resolution_refused_without_quorum": true,
 		"restored_progress_and_plan_slots_unchanged": true, "post_outage_recovery_exact_and_slots_empty": true,

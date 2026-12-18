@@ -365,3 +365,14 @@ See [verified evidence and limits](evidence/2026-12-18-one-use-takeover-grants.j
 Next are faults during grant issuance/consumption and a verifiable quiescence/failure-detection
 policy. Automatic regional takeover and production application delivery remain gated;
 production is unchanged.
+
+## Grant crash/reply-loss faults and quiescence policy
+
+The grant-fault phase kills issuer/consumer processes after grant writes and requires fresh
+processes, supplied only task ids, to recover exact canonical authority. Lost replies must
+not permit grant replacement/reuse or adoption of a dead claimant. The existing quorum
+outage now checks grant issuance and consumption too. See
+[fault boundaries](EVENT_DELIVERY.md#grant-issuance-and-consumption-fault-boundaries) and
+[required quiescence evidence](EVENT_DELIVERY.md#quiescence-required-before-grant-issuance).
+Confirmed local child exit is tested; remote stop/fencing and automatic failure detection
+remain unimplemented. A heartbeat timeout or unreachable host cannot authorize takeover.

@@ -337,6 +337,13 @@ else
 fi
 record 'one_use_takeover_grants_fence_competing_starts_and_unauthorized_restarts'
 record 'four_scheduler_sigkills_preserve_bounded_range_turns_then_authorized_resume'
+if docker exec -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=grant-faults -e REGIONAL_HOST="$(node_ip "$third")" "$third" /tmp/bounded-reader > "$work/grant-faults.jsonl" 2>&1; then
+  cat "$work/grant-faults.jsonl"
+else
+  cat "$work/grant-faults.jsonl"; exit 1
+fi
+record 'grant_issue_consume_crashes_and_lost_replies_recover_without_reusing_authority'
+record 'grant_issue_consume_refuse_without_quorum_then_recover_exact_authority'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null

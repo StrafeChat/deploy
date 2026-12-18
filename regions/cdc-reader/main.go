@@ -147,6 +147,10 @@ func run() error {
 	}
 	defer session.Close()
 	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "grant-faults":
+		return grantFaultRehearsal(context.Background(), session)
+	case "grant-fault-issue", "grant-fault-consume", "grant-fault-recover":
+		return grantFaultChild(context.Background(), session)
 	case "grants":
 		return grantRehearsal(context.Background(), session)
 	case "grant-crash", "grant-resume":

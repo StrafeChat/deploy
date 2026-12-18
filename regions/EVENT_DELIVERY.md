@@ -963,3 +963,66 @@ Earlier fault phases, local race tests/vet and configuration/image CI passed.
 [Evidence and scope](evidence/2026-12-18-one-use-takeover-grants.json) retain the distinction
 between explicit per-task authority and automatic regional failover. Issuance/consumption
 faults and verifiable quiescence/failure detection remain next; production is unchanged.
+
+## Grant issuance and consumption fault boundaries
+
+The `grant-faults` phase SIGKILLs two owned processes at acknowledged conditional-write
+barriers: one after grant issuance and one after grant consumption but before handoff
+application. Three fresh replacement executables/sessions receive only a task id. They
+validate current source/campaign metadata and recover entirely from canonical SERIAL reads;
+no expected grant id, owner, paging cursor or plan crosses the barrier file, arguments or
+environment. The issuer crash must leave an unconsumed grant usable once. The consumer
+crash must leave exactly its pending plan, which recovery finishes without adopting that
+dead claimant's identity. Trying to claim again without a fresh grant must fail with
+unchanged state. Only a separate explicit renewal allows another handoff.
+
+An adapter suppresses successful issuance and consumption acknowledgements for a third
+task. An uncertain issuer cannot replace its stored grant, and an uncertain consumer cannot
+reuse it. A third fresh recovery process must finish the exact stored plan and still require
+fresh takeover authority. Already-cancelled contexts also exercise the actual issuance and
+consumption functions; SERIAL rereads must observe unchanged authority in those attempts.
+These observations never imply that a cancellation or timeout generally rolled back.
+
+Grant-specific conditional writes also run during the existing real quorum-loss phase.
+One task has no grant and another has an acknowledged unconsumed grant. Issuance and
+consumption must refuse without quorum. On restoration, every owner/cursor/plan/grant field
+must match the saved authoritative state before continuation. Explicit continuation must
+consume each grant once and reach exactly epoch two/revision one with empty slots. This
+adds no extra outage cycle, retention extension, production migration or live schema change.
+
+Crash points are after acknowledged writes, and suppressed replies are at the adapter
+boundary; actual wire interruption or mid-Paxos failure is not certified. Production
+application effects and remote-host quiescence remain separate gates.
+
+## Quiescence required before grant issuance
+
+The takeover policy remains explicit and fail-closed. Grant issuance requires the previous
+worker generation to be quiescent, not merely suspected dead. In the disposable harness,
+accepted evidence is an owned child's confirmed exit joined with `Wait`, bound to the
+specific task/owner generation; initial `unassigned` rows have never launched a worker.
+A PID, host name, elapsed deadline, missed heartbeat, closed socket, failed health check or
+inability to reach a machine alone is insufficient. Redis loss or a Cloudflare routing
+change cannot create takeover authority.
+
+For future remote deployment, the controller must first inhibit supervisor/host automatic
+restart, then obtain a verified process stop or out-of-band host fence tied to the exact
+worker generation. If the controller cannot establish that, it must not renew a grant.
+A disconnected but possibly running host must remain fenced from restarting its old
+workers before it is brought back. No remote proof mechanism or autonomous detector has
+been implemented or certified by these local process tests.
+
+Even confirmed process death does not cancel a database request already in flight. After
+quiescence, canonical SERIAL reads must resolve any pending/completed plan and revalidate
+source/campaign identity before a grant can be issued against the exact current revision.
+Conditional issuance prevents a stale observation from authorizing changed work; an
+outstanding grant blocks ordinary planned checkpoint staging. All writers of granted jobs
+must obey this protocol. Arbitrary external effects still require their own idempotence or
+authority check at the effect destination; stopping a process and incrementing an epoch do
+not create exactly-once delivery.
+
+This is a rollout prerequisite, not a production remote-stop feature. An eventual operator
+action should record only actor, affected task/worker generation and stop/fence outcome
+through the established operational audit path, without copying message content, device
+keys or source payload. No new telemetry, audit table or hosted-only dependency is added
+here. Automatic regional takeover remains disabled until remote quiescence and the
+application-level delivery/failure tests are implemented and verified.
