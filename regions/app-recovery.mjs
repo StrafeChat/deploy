@@ -151,9 +151,22 @@ try {
   // Drain baseline markers once before fault injection. This is an explicit bounded
   // operator pass, never a periodic online job and never a resend of message text.
   const reconcile = (api, roomID, failRedis=false) => docker('exec', ...(failRedis ? ['-e','REDIS_ADDR=127.0.0.1:1'] : []), api, '/tmp/reconcile-room','-room',String(roomID),'-max-rows','1000')
-  check(/cleared=[1-9]/.test(reconcile(ids.GERMANY_API,room.id)), 'bounded recovery finds markers from real API writes')
-  await eventually(()=>gd.closed&&gg.closed,'initial room reconciliation')
+  check(/cleared=0/.test(reconcile(ids.GERMANY_API,room.id))&&!gd.closed&&!gg.closed, 'successful ordinary publications leave no room markers and do not reconnect healthy observers')
+  const sweep = (api, failRedis=false, maxPages='1000') => docker('exec', ...(failRedis ? ['-e','REDIS_ADDR=127.0.0.1:1'] : []), api, '/tmp/reconcile-messages','-page-size','2','-max-pages',maxPages,'-min-age','0s','-passes','2')
+  // Drain conservative markers from other writer paths before checking the ordinary
+  // path's no-churn guarantee. Those paths are not yet certified for online sweeps.
+  sweep(ids.GERMANY_API)
+  gd.ws.close();gg.ws.close()
+  await eventually(()=>gd.closed&&gg.closed,'fresh observers after baseline marker drain')
   gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
+  const healthy=await send(D,alice,room.id,{plaintext:'healthy completed publication'})
+  await eventually(()=>saw(gg,'MESSAGE_CREATE',healthy.id),'healthy publication delivery')
+  await must(G,alice.token,'PATCH',`/rooms/${room.id}/messages/${healthy.id}`,{plaintext:'healthy completed edit'})
+  await must(D,alice.token,'DELETE',`/rooms/${room.id}/messages/${healthy.id}`)
+  check(/cleared=0/.test(sweep(ids.GERMANY_API))&&!gd.closed&&!gg.closed,'paged full sweeps do not reconnect observers after healthy create, edit and delete')
+  let bounded=false
+  try { sweep(ids.GERMANY_API,false,'1') } catch { bounded=true }
+  check(bounded&&!gd.closed&&!gg.closed,'page budget exhaustion refuses to claim a complete sweep')
   let crashMessage
   for (const operation of ['create','edit','delete']) {
     const region=operation==='edit'?G:D
@@ -180,12 +193,12 @@ try {
     check(operation==='delete'?!rows.some(m=>String(m.id)===messageID):rows.some(m=>String(m.id)===messageID&&m.plaintext===body.plaintext),operation+' committed state survives through the other region')
     if(operation==='create') {
       let failedClosed=false
-      try { reconcile(survivorID,room.id,true) } catch { failedClosed=true }
+      try { sweep(survivorID,true) } catch { failedClosed=true }
       check(failedClosed&&!gd.closed&&!gg.closed,'failed recovery publication retains markers and does not pretend success')
     }
-    check(/cleared=[1-9]/.test(reconcile(survivorID,room.id)),operation+' pending marker recovered through existing scoped publisher')
+    check(/cleared=[1-9]/.test(sweep(survivorID)),operation+' marker automatically discovered across pages without room ids and recovered through existing scoped publisher')
     await eventually(()=>gd.closed&&gg.closed,operation+' invalidation closes affected sockets')
-    check(/cleared=0/.test(reconcile(survivorID,room.id)),operation+' recovery rerun is a no-op after conditional marker clear')
+    check(/cleared=0/.test(sweep(survivorID)),operation+' recovery rerun is a no-op after conditional marker clear')
     gd=await connect(D,alice,sp);gg=await connect(G,bob,sp)
     check(!sockets.some(g=>g.events.some(e=>e.type==='ROOM_STATE_INVALIDATE')),'internal recovery control never reaches client content frames: '+operation)
     const refreshed=await history(survivor,bob,room.id)
@@ -213,7 +226,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers with manual bounded invalidation; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers with exact normal completion and explicit finite paged sweeps without room ids; real API SIGKILL after create/edit/delete commits; canonical history catch-up, not durable event replay or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

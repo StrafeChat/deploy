@@ -75,7 +75,9 @@ message repository's inserts, edits and soft deletions. Each marker is in the **
 CQL statement** as its mutation. It stores no message copy, recipient list or user data;
 it survives a soft deletion while the existing content scrub still runs. One revision
 replaces the preceding marker; clearing it creates an ordinary Scylla cell tombstone.
-Successful normal publication does not clear it. The flag defaults false.
+The flag defaults false. The first candidate left markers after successful publication;
+the latest candidate clears the exact revision for ordinary local room creates, edits and
+deletions after Redis accepts their normal event. Other writer paths remain conservative.
 
 `cmd/reconcile-room -room ID -max-rows 1000` requires that flag and explicitly scans
 one partition (hard ceiling 10000 rows, including deleted rows). It refuses a partition
@@ -90,9 +92,9 @@ certified. The command uses ordinary global QUORUM/SERIAL and reads current room
 After Redis accepts publication, exact-UUID conditional clears preserve a concurrent
 newer mutation. Publication failure keeps every marker; partial clear failure can be
 retried. An empty pass publishes nothing. Redis acceptance is not a client acknowledgement.
-There is deliberately no periodic worker: normal successful writes also leave markers,
-so running this continuously would repeatedly reconnect healthy clients. Discovery,
-paging and an online completion/acknowledgement protocol remain required work.
+There is deliberately no periodic API worker. The finite paged sweep described below
+adds discovery without room ids; other writer paths and client acknowledgements still need
+work before automatic production use.
 
 The disposable workflow alone builds the API with `-tags regionalfault`. Normal builds
 contain no fault-injection environment behavior. A mounted synthetic control file parks
@@ -140,3 +142,47 @@ Next is discoverable bounded recovery and idempotent repair of room last-message
 state before automatic use. Full client history/reconnect behavior, other writers/effects,
 shared Redis, objects, voice, independent hosts and rollout remain gates. Production is
 unchanged.
+
+
+## Finite paged sweeps without room IDs
+
+`cmd/reconcile-messages -page-size 128 -max-pages 100 -passes 1 -min-age 30s`
+requires the same staging flag. It scans only message keys and the existing nullable UUID,
+with explicit native driver pages (1..256 rows), not automatic unbounded driver fetches.
+It groups eligible markers by room **within each page**, loads current room scope, uses
+the existing scoped invalidation publisher and clears exact revisions. A page error stops
+the pass; a retry can duplicate an invalidation, but cannot clear a newer edit's marker.
+Missing room scope or an unsupported marker revision fails the page instead of silently
+certifying recovery. Budget exhaustion fails explicitly even if some earlier pages succeeded.
+
+Each of 1..10 requested passes starts from the beginning. No permanent message-ID, timestamp
+or page-state watermark can strand an edit or delayed write behind an earlier cursor.
+A process restart likewise starts over; the current candidate stores no checkpoint file or
+new table. Work is limited to 1..10000 pages per pass and a ten-minute sweep context. Large
+or continuously changing datasets need capacity and completion work before deployment.
+Full scans repeat the read cost of all message keys, even when very few are pending.
+
+Normal ordinary local room create/edit/delete service calls now carry their exact mutation
+revision to publication. Only successful Redis publication can clear that revision; an
+older publication cannot clear a concurrent newer mutation. Publication or conditional-clear
+failure leaves work for a later sweep; it does not turn an already committed mutation into
+an HTTP error inviting a duplicate retry. No new schema beyond migration 066 is needed.
+This marker is **gateway notification intent only**: completion does not certify room
+last-message state, counters, push, federation, bridges or any other dependent effect.
+Targeted user delivery and other repository callers remain unadapted and may leave markers
+even after a successful event. They are not certified for periodic online use yet.
+
+The marker-age grace is a clock-based heuristic to reduce interruptions of in-flight
+requests, not a lease, a death detector or an authorization proof. A slow live publisher
+can still overlap a sweep; future-dated markers wait for clock/time correction. Overlapping
+sweeps can duplicate socket invalidations. No daemon or scheduler is enabled in production.
+The finite command discovers and processes leftovers automatically **once invoked**; it
+is not independent-host failover, a client acknowledgement protocol or an online rollout.
+
+The expanded rehearsal uses two-row pages and two complete passes. It verifies that ordinary
+healthy creates/edits/deletes leave no marker and cause no recovery reconnect, that a page
+budget limit cannot claim completion, and that create/edit/delete writer-death markers are
+found without room IDs. A real-Scylla test edits an already processed row behind the cursor
+and proves the next full pass still finds it. The same test verifies bounded native paging
+and deferred young markers; another verifies exact normal completion cannot erase a newer
+edit. Previous privacy, failed publication and regional outage checks remain required.
