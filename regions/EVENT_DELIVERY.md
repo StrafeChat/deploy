@@ -733,3 +733,20 @@ policy, and injecting actual wire/coordinator/storage faults remain open. No new
 journal or production API is added here. Receipt convergence still does not authorize
 external effects or bypass current application permissions, retention or E2EE. Production
 remains unchanged.
+
+
+[The uncertain-transition run](https://github.com/StrafeChat/deploy/actions/runs/50207528691)
+passed at deploy `f5f273b8173db1a870399a341428e17b1a34ebcd`, along with
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50207530090).
+Suppressed successful handoff/checkpoint replies were resolved by exact global SERIAL
+state; an exact duplicate checkpoint caused no extra revision. The unobserved case stopped
+without moving progress, its repeated page added zero receipts, and a competing owner was
+refused. Two passes converged on thirty-seven receipts at epoch three, with no second-pass
+effects. SERIAL outcome resolution also refused during the real quorum-loss phase.
+All earlier fault phases, local race tests and vet passed.
+
+[Recorded evidence](evidence/2026-12-18-uncertain-transitions.json) distinguishes adapter
+response suppression from actual network/Paxos fault injection. Expected transition plans
+remain in caller memory. Next is durable attempt identity and expected state across
+controller restart, with safe recovery rather than blind resubmission; restartable scheduling
+and operational takeover policy still follow. Production remains unchanged.

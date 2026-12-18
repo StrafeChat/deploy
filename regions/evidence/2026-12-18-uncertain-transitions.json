@@ -1,0 +1,172 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "f5f273b8173db1a870399a341428e17b1a34ebcd",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50207528691",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50207530090",
+  "production_changed": false,
+  "uncertain_transitions": {
+    "competing_owner_fenced": true,
+    "completed_passes": 2,
+    "exact_duplicate_checkpoint_recognized": true,
+    "final_epoch": 3,
+    "final_receipts": 37,
+    "lost_checkpoint_reply_resolved": true,
+    "lost_handoff_reply_resolved": true,
+    "second_pass_new_effects": 0,
+    "unobserved_page_replay_new_effects": 0,
+    "unobserved_transition_stopped": true
+  },
+  "proof": [
+    "real acknowledged handoff reply discarded at adapter boundary; exact SERIAL state resolved owner epoch two without another increment",
+    "real acknowledged checkpoint reply discarded; SERIAL read recognized its exact revision/pass/contract/state",
+    "duplicate original checkpoint CAS conflicted and exact after-state recognized without another state change",
+    "pre-submission checkpoint failure after receipts returned unobserved and kept durable progress unchanged",
+    "explicit page retry after unobserved outcome added zero receipts",
+    "competing handoff result refused instead of adopting another owner identity",
+    "two complete passes converged on thirty-seven receipts, epoch three, with no second-pass effects",
+    "actual complete quorum-loss phase required global SERIAL outcome resolution to return availability failure",
+    "unit tests cover delayed original arriving after unobserved read, mismatched identities/positions/contracts, unavailable serial read and permanent errors"
+  ],
+  "injection": {
+    "boundary": "database adapter to caller",
+    "after_real_database_success": true,
+    "wire_or_mid_paxos_fault": false
+  },
+  "consistency": {
+    "writes": "conditional global SERIAL with QUORUM acknowledgements",
+    "outcome_reads": "global SERIAL, one progress partition, no fallback"
+  },
+  "parent_rehearsal": {
+    "range_faults": {
+      "owned_worker_killed_with_sigkill": true,
+      "crash_before_checkpoint_kept_position": true,
+      "post_crash_page_new_effects": 0,
+      "source_page_refused_without_quorum": true,
+      "progress_read_refused_without_quorum": true,
+      "checkpoint_refused_without_quorum": true,
+      "handoff_refused_without_quorum": true,
+      "serial_resolution_refused_without_quorum": true,
+      "restored_owner_epoch_and_position_unchanged": true,
+      "dead_worker_identity_refused_after_recovery": true,
+      "final_receipts": 37,
+      "completed_passes": 2,
+      "final_owner_epoch": 3,
+      "second_pass_new_effects": 0
+    },
+    "range_scan": {
+      "ranges": 4,
+      "source_rows": 37,
+      "committed_pages": 30,
+      "competing_handoff_winners": 1,
+      "takeover_page_new_effects": 0,
+      "other_ranges_finish_while_hot_range_pending": true,
+      "old_worker_refused_after_handoff": true,
+      "handoff_preserved_page_position": true,
+      "completed_passes_per_range": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "second_pass_new_effects": 0
+    },
+    "recurring_scan": {
+      "source_partitions": 12,
+      "committed_pages": 15,
+      "repeated_page_new_effects": 0,
+      "first_pass_receipts": 12,
+      "second_pass_new_effects": 1,
+      "third_pass_new_effects": 0,
+      "completed_passes": 3,
+      "effect_before_progress_failure_kept_cursor": true,
+      "stale_worker_progress_refused": true,
+      "incompatible_cursor_refused": true,
+      "row_behind_cursor_repaired_next_pass": true
+    },
+    "paused_writer": {
+      "captured_timestamp": "2026-12-18T02:19:45.10987214Z",
+      "cursor_before_late_write": "80b11775-fa89-11f1-8080-808080808080",
+      "late_cdc_position": "7dac3a60-fa89-11f1-2d38-77511257d24e",
+      "acknowledged_base_row_present": true,
+      "missed_by_forward_cdc_reader": true,
+      "first_repair_new_receipts": 1,
+      "second_repair_new_receipts": 0,
+      "logical_receipts_applied": {
+        "after-repair": 1,
+        "anchor": 1,
+        "fence": 1,
+        "late": 1
+      },
+      "cdc_callbacks": {
+        "paused-after-late-fence": 1,
+        "paused-after-repair": 1,
+        "paused-anchor": 1
+      }
+    },
+    "seen": {
+      "after-bootstrap": 1,
+      "after-generation-restart": 1,
+      "after-quorum-recovery": 1,
+      "after-restart": 1,
+      "before-bootstrap": 1,
+      "delayed-older": 1,
+      "newer": 1,
+      "pending-before-quorum-loss": 1
+    },
+    "quorum_loss": {
+      "reader_poll_authority_failures": 4910,
+      "reader_checkpoint_authority_failures": 0,
+      "confirmed_checkpoints_before_refused_attempt": 30979,
+      "confirmed_checkpoints_after_fenced_interval": 30979,
+      "fenced_observation_seconds": 10,
+      "bounded_source_probe_refused": true,
+      "guarded_advance_refused": true
+    },
+    "checkpointing": {
+      "confirmed_total": 39172,
+      "consumer_instances": 4864,
+      "empty_callbacks": 1814136,
+      "empty_coalesced": 1774972,
+      "empty_interval_seconds": 5,
+      "empty_saved": 39164,
+      "handled_saved": 8
+    }
+  },
+  "passed_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "uncertain_handoff_and_checkpoint_resolve_with_serial_reads",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "limits": [
+    "acknowledgements deliberately suppressed after real successful adapter calls; not TCP packet loss or Scylla coordinator failure",
+    "expected before/after transition plan retained in caller memory; durable plans across controller restart remain open",
+    "old-state observation means unobserved, not rollback; only exact original CAS may be retried",
+    "resolution is point-in-time; later loads/checkpoints still need owner/epoch/revision checks",
+    "only known availability errors and conditional conflicts trigger resolution; other errors stop without guessing",
+    "explicit fixture controller, no automatic takeover service or durable scheduler",
+    "immutable receipts themselves are effects; no external exactly-once, application authorization, edit/delete or retention certification",
+    "single-host simulated datacenters; no WAN/storage failure certification or production changes"
+  ]
+}

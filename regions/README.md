@@ -268,3 +268,13 @@ cursor or owner twice. A separate pre-submission failure must replay page receip
 duplication. See [the resolver contract and injection limits](EVENT_DELIVERY.md#resolving-uncertain-ownership-and-checkpoint-replies).
 This models lost replies at the adapter boundary; wire/Paxos fault injection and durable
 transition plans across controller restart remain open.
+
+
+The [uncertain-reply run](https://github.com/StrafeChat/deploy/actions/runs/50207528691)
+passed at `f5f273b8173db1a870399a341428e17b1a34ebcd`: suppressed real acknowledgements
+resolved correctly, exact duplicate retries did not advance twice, unobserved/competing
+results stopped continuation, and thirty-seven receipts converged across two passes.
+Global SERIAL outcome reads also refused without quorum. See
+[evidence and limits](evidence/2026-12-18-uncertain-transitions.json). Next is preserving
+attempt identity and expected state durably across controller restart. This is still
+isolated preparation; application replay and production rollout remain gated.
