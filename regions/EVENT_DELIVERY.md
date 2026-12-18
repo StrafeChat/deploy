@@ -1041,3 +1041,44 @@ Earlier fault phases, local race tests/vet and configuration/image CI passed.
 observations from real wire/Paxos interruption and remote quiescence proof. The next gate is
 a controlled worker stop/fencing interface with disconnected-but-live-worker tests, not
 automatic authorization from failed health checks. Production is unchanged.
+
+## Verified local worker stopping and a disconnected live worker
+
+The `fence-controller` phase runs on the disposable Linux runner and controls one dedicated
+worker container, separate from all database nodes. The worker checkpoints one page, then
+polls its canonical ownership without further source effects. The controller removes its
+Docker network and requires a reported database availability failure while Docker confirms
+the process remains running with no attached networks. Disconnection cannot produce a
+stop proof or permit a new grant. A wrong-generation stop request must refuse without
+stopping the worker or changing canonical authority.
+
+The `workerStopper` interface has a local Docker adapter restricted to fixture task 118.
+Before any stop command it verifies the full immutable container id, unique rehearsal
+label, task/owner/epoch labels and restart policy `no`. It stops that exact container, waits
+for exit and rereads runtime state. Running/PID/status, exit code and start-generation
+observations must agree; only then does it return an in-memory verified-stop value. Grant
+issuance through the stop-controlled entry point requires that value to match the canonical
+task, owner and epoch. A missing proof or proof for a different generation is refused.
+The existing raw grant helper remains for explicitly quiesced historical fixtures and
+initial never-started owners; this adapter is not a new production grant API.
+
+After the verified stop, exact progress must be unchanged. Explicit grant issuance and
+consumption move a replacement to epoch three, and it must complete two source passes.
+The controller deliberately reconnects and restarts the old container with its stale owner
+and epoch. That generation must fail the ownership read before any source page, exit, and
+leave the completed progress byte-for-byte unchanged. This demonstrates local runtime
+verification plus database fencing; network loss alone remains insufficient authority.
+
+The worker runs as the runner's unprivileged uid/gid, without a Docker socket or exposed
+ports. Only the host controller can operate Docker. The script tracks this uniquely labelled
+container alongside its own existing resources and removes it on exit. The test grants no
+access to production containers and changes no instance settings or migrations.
+
+This assumes exclusive operator control of the disposable Docker daemon and stable trust
+in its runtime metadata. There is no atomic transaction between runtime stop and database
+grant issuance, and an external administrator could manually restart a container; the stale
+restart test covers the supported planned-worker path, not arbitrary side effects. No
+remote VPS provider, out-of-band power fence, supervisor migration, host-loss detector,
+malicious runtime, nested process tree or wire/Paxos fault is certified. A real regional
+rollout still needs provider-specific verified fencing/restart inhibition. Actual Strafe
+message/event delivery and full-client failure tests remain separate integration gates.

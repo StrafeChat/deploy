@@ -147,6 +147,10 @@ func run() error {
 	}
 	defer session.Close()
 	switch os.Getenv("REGIONAL_RANGE_FAULT") {
+	case "fence-controller":
+		return fenceRehearsal(context.Background(), session)
+	case "fence-worker":
+		return fenceWorker(context.Background(), session)
 	case "grant-faults":
 		return grantFaultRehearsal(context.Background(), session)
 	case "grant-fault-issue", "grant-fault-consume", "grant-fault-recover":

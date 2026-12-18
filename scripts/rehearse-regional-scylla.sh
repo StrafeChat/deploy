@@ -344,6 +344,30 @@ else
 fi
 record 'grant_issue_consume_crashes_and_lost_replies_recover_without_reusing_authority'
 record 'grant_issue_consume_refuse_without_quorum_then_recover_exact_authority'
+# A separate labelled worker, not a database container, is disconnected and
+# stopped by the verified local adapter. Host controller never adopts live data.
+worker="$name-worker"
+containers+=("$worker")
+mkdir -m 700 "$work/fence-control"
+worker_owner=$(python3 -c 'import uuid; print(uuid.uuid4())')
+worker_id=$(docker create --name "$worker" --network "$network" --restart=no --user "$(id -u):$(id -g)" \
+  --label strafe.regional-rehearsal="$name" --label strafe.worker-owner="$worker_owner" \
+  --label strafe.worker-task=118 --label strafe.worker-epoch=2 \
+  --entrypoint /tmp/bounded-reader -v "$work/bounded-reader:/tmp/bounded-reader:ro" \
+  -v "$work/fence-control:/tmp/strafe-worker-fence" \
+  -e REGIONAL_DISPOSABLE=1 -e REGIONAL_RANGE_FAULT=fence-worker \
+  -e REGIONAL_HOST="$(node_ip "$third")" -e REGIONAL_FENCE_OWNER="$worker_owner" \
+  -e REGIONAL_FENCE_DIR=/tmp/strafe-worker-fence "$image")
+if REGIONAL_DISPOSABLE=1 REGIONAL_RANGE_FAULT=fence-controller REGIONAL_HOST="$(node_ip "$third")" \
+  REGIONAL_FENCE_CONTAINER="$worker_id" REGIONAL_FENCE_REHEARSAL="$name" \
+  REGIONAL_FENCE_OWNER="$worker_owner" REGIONAL_FENCE_NETWORK="$network" \
+  REGIONAL_FENCE_DIR="$work/fence-control" "$work/bounded-reader" > "$work/worker-fence.jsonl" 2>&1; then
+  cat "$work/worker-fence.jsonl"
+else
+  cat "$work/worker-fence.jsonl"; docker logs "$worker"; exit 1
+fi
+record 'live_disconnected_worker_refuses_takeover_until_verified_exact_generation_stop'
+record 'verified_replacement_finishes_and_restarted_stale_worker_cannot_change_progress'
 docker stop -t 10 "$germany" "$third" "$extra" >/dev/null
 # Prove Dallas is running, then require the acknowledged-write path to refuse no quorum.
 cql "$dallas" 'SELECT data_center FROM system.local;' >/dev/null

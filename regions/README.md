@@ -388,3 +388,18 @@ fault phases passed. See [evidence and limits](evidence/2026-12-18-grant-fault-b
 The quiescence policy is documented; remote stop/fencing verification is not implemented.
 Next is a controlled stop/fencing interface and testing a still-running but disconnected
 worker before any unattended takeover. Production and automatic failover remain unchanged.
+
+## Verified local stop adapter
+
+A dedicated worker container is disconnected from the disposable database network while
+remaining alive. The rehearsal must refuse takeover until the exact labelled generation
+is stopped and its exit verified. A replacement then finishes the campaign; explicitly
+restarting the old generation must fail before source I/O and leave progress unchanged.
+See [adapter rules and limits](EVENT_DELIVERY.md#verified-local-worker-stopping-and-a-disconnected-live-worker).
+This is local Docker verification, not remote VPS power-fencing or automatic failover.
+
+Preparation remains at the recovery-foundation/lab stage. Production still depends on
+Dallas. The remaining major work is application message/event recovery and shared jobs/IDs,
+replicated object availability, regional voice, full-app/independent-host fault tests, then
+host provisioning and gradual rollout. Passing another synthetic recovery phase does not
+complete those application and infrastructure gates.
