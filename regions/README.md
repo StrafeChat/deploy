@@ -434,3 +434,32 @@ See [evidence](evidence/2026-12-18-regional-app-baseline.json) and
 [application scope/next gap](APP_RECOVERY.md). Next is recovery when the API dies between
 mutation and publication. Shared Redis and the other application/infrastructure launch
 gates remain open. Production is unchanged.
+
+
+## Message write/publication recovery proven in staging
+
+The [expanded regional app rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50232450969)
+passed **40 assertions** at deploy `f0c3c7aa0fa9a091ab9a5348c88bb49f0d8b2dc4`,
+using equinox `f689dd14ded9e7c9afdf7565459dc76b56386dbc`. The harness killed an
+API after each create, edit and deletion was committed but before its HTTP acknowledgement
+or gateway publication. The other regional API could read the committed state. Explicit
+bounded recovery published an internal room invalidation, closed affected old sockets,
+conditionally cleared markers and became a no-op on rerun. Reconnected observers fetched
+current history, including edits and excluding deletions; no internal control became a
+client content frame. A failed publication retained the pending marker.
+
+The real-Scylla repository test also passed conditional clear during a concurrent edit,
+scan-bound refusal and recovery of scrubbed deleted rows. The original transport-gap,
+private-room revocation and either-region loss checks still passed. The fresh schema applied
+64 migrations once. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50232114805),
+[115 federation privacy assertions](https://github.com/StrafeChat/equinox/actions/runs/50232114615)
+and [deployment configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50232451930)
+passed. See [recorded evidence](evidence/2026-12-18-message-write-recovery.json) and
+[the recovery contract](APP_RECOVERY.md).
+
+This closes the deterministic **manual notification/reload recovery** fixture gap, not the
+whole mutation-effects problem. The flag remains off by default; no automatic worker runs.
+Next is discoverable bounded recovery and idempotent repair of room last-message/dependent
+state before automatic use. Full client history/reconnect behavior, other writers/effects,
+shared Redis, objects, voice, independent hosts and rollout remain gates. Production is
+unchanged.
