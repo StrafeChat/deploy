@@ -409,3 +409,45 @@ See [recorded evidence](evidence/2026-12-18-private-read-cursor.json).
 This establishes the private cursor write boundary. Durable recovery of read publication
 and safe mention accounting remain next; the separate effects and client ordering limits
 above are still launch blockers. Both flags remain off by default. Production is unchanged.
+
+
+## Pending private read-publication recovery
+
+Migration **069** adds `rooms_by_user.read_gateway_dirty uuid`. Under the existing
+`REGIONAL_ROOM_PREVIEW_RECOVERY` flag, the conditional private-room cursor write captures
+this UUID in the **same CQL statement** as cursor advancement. A private-room creation/join
+clears the marker in its insertion alongside the fresh membership UUID. Ordinary explicit
+ACKs and sender auto-read capture their own revision before the mutation, then clear only
+that revision after the normal scoped `MESSAGE_ACK` publisher returns success. A failure
+keeps the marker without turning an already committed ACK into a request failure. Direct
+repository writers without a receipt conservatively leave their marker for recovery.
+
+The explicit finite `reconcile-reads` command scans bounded native pages of personal-row
+keys and marker UUIDs, never message content, read values or mention counters. Every full
+pass restarts at the beginning, so updates behind a previous cursor are not permanently
+skipped. Publication failure returns no next-page cursor and retains pending work; exact
+UUID completion cannot clear a newer ACK or recreate a removed personal row. Page budgets
+fail with partial-progress status rather than falsely claiming completion. Grace is only
+a minimum marker age, not a slow-writer ownership guarantee.
+
+Recovery sends the existing internal `ROOM_STATE_INVALIDATE` control through the affected
+account's own Redis channel. The gateway accepts only a server-originated, scoped control
+on its matching user route (or the existing matching room route), without subscription
+grants. It closes that account's sessions to force fresh READY and canonical state, never
+forwards the control as client content and never closes other participants merely because
+they share the room. The control carries no saved cursor or message content and grants no
+room access, including if a participant left before recovery. Only the exact pending
+marker is cleared after Redis accepts publication. This does not prove client receipt.
+
+Both regional recovery flags remain off by default. All API/gateway writers must upgrade
+together and migrations 067–069 must be applied once before opting in. The new finite
+command has no scheduler. A normal production build contains no read-crash barrier; the
+isolated regionalfault build can stop an ACK after cursor commit for the disposable test.
+No production configuration, migration or data is changed by this rehearsal.
+
+This recovers **gateway read-state reloads**, not the entire ACK transaction. Mention
+baseline updates and read push jobs remain separate effects and are not replayed. A
+successful normal publication may still race another successful writer's publication;
+actual client event merging is not certified. Space-room cursor writes, other effects,
+mapped/federated private behavior, old writers, contention/capacity, independent-host WAN
+and clock failures, shared Redis, objects, voice, fencing and rollout remain gates.

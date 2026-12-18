@@ -28,7 +28,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-(cd "$source_dir" && CGO_ENABLED=0 go build -tags regionalfault -o "$work/api" ./cmd/api && CGO_ENABLED=0 go build -o "$work/stargate" ./cmd/stargate && CGO_ENABLED=0 go build -o "$work/migrate" ./cmd/migrate && CGO_ENABLED=0 go build -o "$work/reconcile-room" ./cmd/reconcile-room && CGO_ENABLED=0 go build -o "$work/reconcile-messages" ./cmd/reconcile-messages && CGO_ENABLED=0 go test -c -o "$work/messages-test" ./internal/modules/messages && CGO_ENABLED=0 go test -c -o "$work/rooms-test" ./internal/modules/rooms)
+(cd "$source_dir" && CGO_ENABLED=0 go build -tags regionalfault -o "$work/api" ./cmd/api && CGO_ENABLED=0 go build -o "$work/stargate" ./cmd/stargate && CGO_ENABLED=0 go build -o "$work/migrate" ./cmd/migrate && CGO_ENABLED=0 go build -o "$work/reconcile-room" ./cmd/reconcile-room && CGO_ENABLED=0 go build -o "$work/reconcile-messages" ./cmd/reconcile-messages && CGO_ENABLED=0 go build -o "$work/reconcile-reads" ./cmd/reconcile-reads && CGO_ENABLED=0 go test -c -o "$work/messages-test" ./internal/modules/messages && CGO_ENABLED=0 go test -c -o "$work/rooms-test" ./internal/modules/rooms)
 git -C "$source_dir" rev-parse HEAD > "$work/equinox-revision.txt"
 printf '%s\n' "$image" > "$work/scylla-image.txt"
 network=$(docker network create --label strafe.regional-app="$name" "$name")
@@ -89,7 +89,7 @@ start_app() {
   mkdir -p "$work/fault/$dc"
   docker run -d --name "$node" --network "$network" --restart=no --user "$(id -u):$(id -g)" \
     --label strafe.regional-app="$name" --entrypoint "/tmp/$binary" -v "$work/$binary:/tmp/$binary:ro" \
-    -v "$work/reconcile-messages:/tmp/reconcile-messages:ro" -v "$work/reconcile-room:/tmp/reconcile-room:ro" -v "$work/fault/$dc:/tmp/regionalfault" \
+    -v "$work/reconcile-reads:/tmp/reconcile-reads:ro" -v "$work/reconcile-messages:/tmp/reconcile-messages:ro" -v "$work/reconcile-room:/tmp/reconcile-room:ro" -v "$work/fault/$dc:/tmp/regionalfault" \
     -e REGIONAL_MESSAGE_RECOVERY=true -e REGIONAL_ROOM_PREVIEW_RECOVERY=true -e REGIONAL_FAULT_DIR=/tmp/regionalfault \
     -e ENV_FILE=/dev/null -e FEDERATION_DOMAIN=regional.test \
     -e FEDERATION_PUBLIC_URL=http://regional.test -e FEDERATION_GATEWAY_URL=ws://regional.test/events \
