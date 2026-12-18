@@ -376,3 +376,15 @@ outage now checks grant issuance and consumption too. See
 [required quiescence evidence](EVENT_DELIVERY.md#quiescence-required-before-grant-issuance).
 Confirmed local child exit is tested; remote stop/fencing and automatic failure detection
 remain unimplemented. A heartbeat timeout or unreachable host cannot authorize takeover.
+
+The [grant-fault rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50224277741)
+passed at `37daf143214f6432515e305eedc07368e3430cfb`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50224278469).
+Two joined SIGKILLs and three fresh recovery processes preserved exact grant/plan authority.
+Lost replies could not replace or reuse grants; dead claimants required separate fresh
+authority. Already-cancelled requests preserved observed state. Grant issue/consume refused
+during actual quorum loss and recovered exact authority after restoration. All earlier
+fault phases passed. See [evidence and limits](evidence/2026-12-18-grant-fault-boundaries.json).
+The quiescence policy is documented; remote stop/fencing verification is not implemented.
+Next is a controlled stop/fencing interface and testing a still-running but disconnected
+worker before any unattended takeover. Production and automatic failover remain unchanged.

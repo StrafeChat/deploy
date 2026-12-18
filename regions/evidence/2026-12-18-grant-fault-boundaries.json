@@ -1,0 +1,116 @@
+{
+  "date": "2026-12-18",
+  "source_commit": "37daf143214f6432515e305eedc07368e3430cfb",
+  "workflow": "https://github.com/StrafeChat/deploy/actions/runs/50224277741",
+  "ci": "https://github.com/StrafeChat/deploy/actions/runs/50224278469",
+  "production_changed": false,
+  "grant_faults": {
+    "cancelled_issue_and_consume_preserve_authority": true,
+    "children_received_only_task_ids": true,
+    "explicit_renewal_after_recovery_advances_once": true,
+    "fresh_recovery_processes": 3,
+    "issue_and_consume_acknowledgements_suppressed": true,
+    "owned_issuer_and_consumer_sigkills": 2,
+    "recoveries": [
+      {
+        "task": 112,
+        "from_unconsumed_grant": true,
+        "from_pending_plan": false,
+        "fresh_authority_required_after_dead_claimant": false,
+        "plan_and_grant_slots_empty": true,
+        "owner_epoch": 2
+      },
+      {
+        "task": 113,
+        "from_unconsumed_grant": false,
+        "from_pending_plan": true,
+        "fresh_authority_required_after_dead_claimant": true,
+        "plan_and_grant_slots_empty": true,
+        "owner_epoch": 2
+      },
+      {
+        "task": 114,
+        "from_unconsumed_grant": false,
+        "from_pending_plan": true,
+        "fresh_authority_required_after_dead_claimant": true,
+        "plan_and_grant_slots_empty": true,
+        "owner_epoch": 2
+      }
+    ],
+    "recovering_dead_claim_does_not_authorize_adoption": true,
+    "result": "PASS",
+    "scope": "acknowledged issue/consume crash barriers and adapter reply suppression; no real wire/Paxos interruption or remote quiescence proof",
+    "uncertain_consumer_cannot_reuse_grant": true,
+    "uncertain_issuer_cannot_replace_grant": true
+  },
+  "grant_quorum_faults": {
+    "grant_issue_and_consume_refused_without_quorum": true,
+    "restored_grant_authority_unchanged_then_claimed_once": true
+  },
+  "rehearsal_phases": [
+    "global_serial_claim_has_one_winner",
+    "cross_region_quorum_read_write",
+    "cdc_change_captured_without_application_publish",
+    "dallas_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_dallas",
+    "dallas_return_observes_acknowledged_write",
+    "germany_loss_survivors_read_write",
+    "cdc_acknowledged_changes_readable_without_germany",
+    "germany_return_observes_acknowledged_write",
+    "bounded_cdc_real_bootstrap_generation_switch_and_saved_restart",
+    "live_cdc_quorum_loss_refuses_progress_and_recovers_pending_marker",
+    "paused_writer_below_cursor_recovered_by_idempotent_partition_reconciliation",
+    "canonical_full_ring_scan_resumes_and_recurs_without_partition_manifest",
+    "bounded_token_range_rounds_and_competing_worker_handoff",
+    "FENCED: known input missing or changed; fresh authoritative rebuild required",
+    "restart_before-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-effect_replays_without_duplicate_synthetic_effects",
+    "restart_after-checkpoint_replays_without_duplicate_synthetic_effects",
+    "missing_known_history_fences_without_advancing",
+    "actual_cdc_expiry_fences_known_manifest_while_base_row_remains",
+    "range_worker_sigkill_replays_without_duplicate_receipts",
+    "range_source_progress_and_handoff_refuse_without_quorum_then_recover",
+    "uncertain_handoff_and_checkpoint_resolve_with_serial_reads",
+    "durable_plans_recovered_by_fresh_processes_after_controller_sigkill",
+    "scheduler_discovers_random_jobs_and_resumes_after_sigkill_without_restarting_finished_work",
+    "competing_plan_stage_commit_retire_and_recovery_processes_have_one_winner",
+    "lost_plan_stage_and_retirement_replies_preserve_exact_authoritative_recovery",
+    "plan_stage_and_retirement_refuse_without_quorum_then_recover_exact_state",
+    "one_use_takeover_grants_fence_competing_starts_and_unauthorized_restarts",
+    "four_scheduler_sigkills_preserve_bounded_range_turns_then_authorized_resume",
+    "grant_issue_consume_crashes_and_lost_replies_recover_without_reusing_authority",
+    "grant_issue_consume_refuse_without_quorum_then_recover_exact_authority",
+    "minority_refuses_quorum_write",
+    "PASS: substrate, CDC capture and closed-manifest crash replay only; no application, open-stream checkpoint, Redis or WAN certification"
+  ],
+  "local_checks": [
+    "go test -race ./...",
+    "go vet ./...",
+    "bash -n scripts/rehearse-regional-scylla.sh",
+    "git diff --check"
+  ],
+  "proof": [
+    "Issuer and consumer were separately SIGKILLed and joined after acknowledged issue/consume writes.",
+    "Three fresh executables/sessions received only task ids, verified source/campaign identity and reconstructed recovery from canonical state.",
+    "An unconsumed grant was claimed once at epoch two/revision one without moving the scan cursor.",
+    "A consumed grant retained its exact pending handoff; recovery applied it once but did not authorize adoption of the dead claimant.",
+    "Successful issue and consume replies were suppressed at the adapter boundary; stale issuer/consumer attempts could neither replace nor reuse authority.",
+    "Already-cancelled contexts exercised both actual functions; canonical rereads observed unchanged authority.",
+    "Explicit renewal after recovery advanced dead-claimant tasks to epoch three/revision two with empty plan/grant slots.",
+    "Actual quorum loss refused issue and consume; restoration matched all saved authority/progress fields before explicit continuation.",
+    "Post-outage claims reached epoch two/revision one exactly with no retained authority; all earlier failure phases passed."
+  ],
+  "quiescence_policy": [
+    "Timeouts, heartbeat gaps, failed health checks, unreachable hosts and routing changes do not authorize takeover.",
+    "Local owned-child exit must be confirmed and joined; future remote operation requires verified process stop or out-of-band host fencing with restart inhibited.",
+    "Confirmed process death does not cancel in-flight requests; canonical plan resolution and exact conditional issuance remain required.",
+    "Remote verification/stop/fencing is documented as a prerequisite, not implemented or certified by these tests."
+  ],
+  "limits": [
+    "Synthetic ownership transitions only; no production data, schemas, keys, publishers or infrastructure changed.",
+    "Crash barriers follow acknowledged writes; reply suppression is at the adapter boundary, not an actual wire interruption or mid-Paxos fault.",
+    "Unchanged canonical state after cancellation/outage is observed in this run, not inferred rollback or a guarantee against arbitrary delayed requests.",
+    "No remote quiescence proof, unattended failure detector or automatic regional takeover implemented.",
+    "Arbitrary external effects, application recovery, shared production jobs/IDs, replicated uploads, regional voice, independent-host WAN tests and rollout remain gated."
+  ]
+}

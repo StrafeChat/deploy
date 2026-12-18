@@ -1026,3 +1026,18 @@ through the established operational audit path, without copying message content,
 keys or source payload. No new telemetry, audit table or hosted-only dependency is added
 here. Automatic regional takeover remains disabled until remote quiescence and the
 application-level delivery/failure tests are implemented and verified.
+
+[The grant fault-boundary run](https://github.com/StrafeChat/deploy/actions/runs/50224277741)
+passed at `37daf143214f6432515e305eedc07368e3430cfb`. Two owned child processes were
+SIGKILLed after acknowledged issuance/consumption, then three fresh processes recovered
+using only task ids. Unconsumed authority was usable once; consumed authority recovered its
+exact pending plan without adopting the dead claimant. Suppressed successful replies could
+neither replace nor reuse a grant. Already-cancelled issuance/consumption calls returned
+cancellation and authoritative rereads matched saved state. Explicit post-recovery renewal
+advanced each affected task once. During actual quorum loss, grant issuance and consumption
+refused; all authority/progress fields matched after restoration, followed by exact claims.
+Earlier fault phases, local race tests/vet and configuration/image CI passed.
+[Recorded evidence](evidence/2026-12-18-grant-fault-boundaries.json) distinguishes these
+observations from real wire/Paxos interruption and remote quiescence proof. The next gate is
+a controlled worker stop/fencing interface with disconnected-but-live-worker tests, not
+automatic authorization from failed health checks. Production is unchanged.
