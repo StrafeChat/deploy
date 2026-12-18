@@ -186,3 +186,27 @@ found without room IDs. A real-Scylla test edits an already processed row behind
 and proves the next full pass still finds it. The same test verifies bounded native paging
 and deferred young markers; another verifies exact normal completion cannot erase a newer
 edit. Previous privacy, failed publication and regional outage checks remain required.
+
+
+## Paged message discovery and normal publication completion
+
+The [expanded rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50234618799)
+passed **42 assertions** at deploy `8aafd575b5dabd42ee506fae38eaeb56b729026c`,
+using equinox `4396d61b46fa95251d8ed492b1bed36e870bc8e5`. Two-row pages and two
+complete passes found create/edit/delete crash leftovers without room IDs. Healthy ordinary
+create/edit/delete publications cleared their own revisions and caused no recovery reconnects.
+A one-page budget correctly refused to claim scan completion. Previous failed-publication,
+permission-revocation, transport-gap and either-region outage assertions still passed.
+
+Three live-Scylla repository tests passed, including exact publication completion against a
+concurrent newer edit and discovery of an edit made behind an already processed cursor on
+the next complete pass. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50234546828),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50234546760)
+and [deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50234619193) passed.
+See [evidence and bounds](evidence/2026-12-18-paged-message-recovery.json).
+
+This is finite, explicitly invoked staging discovery, with no production scheduler. Other
+writer paths, full-scan capacity and slow-writer overlap remain gates. The marker covers
+notification only; next is safe, idempotent repair of room last-message/dependent state.
+Client behavior, shared Redis, objects, voice, independent hosts and rollout remain open.
+Production is unchanged.
