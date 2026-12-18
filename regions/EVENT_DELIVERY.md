@@ -800,3 +800,22 @@ acknowledged staging/commit barriers; actual lost wire acknowledgements, quorum 
 plan-stage/retire, concurrent recoverers, task discovery, automatic takeover, restartable
 scheduling and fair repeated coverage remain open. External side effects, application
 permissions, edits/deletes and retention still require their own delivery protocol.
+
+
+[The durable controller-plan run](https://github.com/StrafeChat/deploy/actions/runs/50214388641)
+passed at deploy `8c90f4bb58a50209d6a949695a7423e52f32724c`, alongside
+[configuration/image CI](https://github.com/StrafeChat/deploy/actions/runs/50214385643).
+Three owned controllers exited from SIGKILL; three fresh executables/session pairs recovered
+using only task ids and Scylla state. Staged handoff and staged checkpoint plans applied
+once; the committed checkpoint was recognized without reapplication. All three tasks
+finished two passes with thirty-seven receipts each and zero second-pass effects. Stale
+plans could neither reapply nor restage, plan slots were logically retired, and owner
+epochs were two for the handoff task and one for each checkpoint task. Checkpoint crash
+barriers required positive acknowledged receipts. All earlier fault phases, local race
+tests and vet also passed.
+
+[Recorded evidence](evidence/2026-12-18-durable-controller-plans.json) includes results and
+limits. Next is durable task discovery and restartable scheduling, including stable tasks
+with no pending plan and tasks awaiting recovery, rather than relying on the fixture's
+known task list. Concurrent recovery and stage/retirement faults still need explicit tests.
+Production remains unchanged; no application publisher or live schema has been altered.

@@ -289,3 +289,12 @@ reject stale plans, retire acknowledged metadata and converge on thirty-seven re
 across two passes. See [the same-row protocol and limits](EVENT_DELIVERY.md#durable-same-row-recovery-plans-across-controller-death).
 This remains an isolated protocol experiment; production mutation journals and scheduler
 discovery/takeover are not implemented by it.
+
+
+The [durable-plan run](https://github.com/StrafeChat/deploy/actions/runs/50214388641)
+passed at `8c90f4bb58a50209d6a949695a7423e52f32724c`. Three fresh processes recovered after
+three controller SIGKILLs. Each task completed two scans with thirty-seven receipts and
+no second-pass effects; stored plans were retired and stale replays refused. See
+[results and scope](evidence/2026-12-18-durable-controller-plans.json). Next is finding and
+scheduling unfinished jobs after restart without a hardcoded fixture task list. Production,
+application mutation journals and automatic regional takeover remain unchanged/unimplemented.
