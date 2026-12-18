@@ -451,3 +451,34 @@ successful normal publication may still race another successful writer's publica
 actual client event merging is not certified. Space-room cursor writes, other effects,
 mapped/federated private behavior, old writers, contention/capacity, independent-host WAN
 and clock failures, shared Redis, objects, voice, fencing and rollout remain gates.
+
+
+## Pending private read-publication recovery verified
+
+The [read-publication rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50315823155)
+passed **87 regional assertions** using deploy `01d513a3bfa0365b6edbeb7ca03abaebee59f021`
+and equinox `4cc9e2b1d199f6331b78b36d6c3b2389657ecd98`. The API was SIGKILLed after
+persisting Bob's PM read cursor and its pending marker, before normal ACK publication or
+HTTP acknowledgement. Germany discovered the marker without account or room IDs. An
+initial failed Redis publication retained it; successful recovery closed Bob's sessions on
+both gateways while Alice remained connected. Fresh READY used the already saved cursor,
+preserving mute and notification settings. Repeated recovery and a stale ACK caused no
+reconnect churn. Healthy ACKs left no pending markers; page-budget exhaustion refused to
+claim a complete sweep. Earlier message crash recovery and either-region outage checks
+remained green.
+
+Thirteen live repository test groups passed. The new read-recovery tests cover capture in
+the cursor write, publication failure, a concurrent newer ACK, exact normal completion,
+removed-row protection, healthy no-op recovery, marker grace, unsupported revisions, and
+updates behind a previous paging cursor. Gateway tests verify own-account routing and
+reject forged/misrouted controls, with no internal event delivered as client content. The
+fresh fixture applied 67 migrations once, including 069. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50315753443),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50315753278)
+and [deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50315824105) passed.
+See [recorded evidence](evidence/2026-12-18-private-read-publication-recovery.json).
+
+Gateway read-state reload recovery is now verified within this opt-in writer set. Mention
+accounting and read-push/phone notification cleanup remain separate unfinished effects;
+successful event ordering and actual client merging remain uncertified. The other regional
+launch gates above still apply. Both flags remain off by default, the recovery command is
+explicitly invoked, and production is unchanged.

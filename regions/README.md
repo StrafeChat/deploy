@@ -553,3 +553,19 @@ This guards persisted private cursors; interrupted read-event delivery, mention 
 races and client event ordering remain unresolved. No production configuration or data
 changed, and no automatic recovery worker was enabled. Safe read/mention effect recovery
 is the next regional application gate.
+
+
+## Pending private read-publication recovery verified
+
+The [latest rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50315823155)
+passed 87 regional assertions. A PM ACK writer died after cursor commit; Germany recovered
+its same-row marker, reloaded both affected account sessions, and left the other participant
+connected. Failed publication retained work; repeated recovery caused no reconnect churn.
+Thirteen live repository test groups and all backend/federation/deploy CI checks passed.
+See [the protocol and limits](APP_RECOVERY.md#pending-private-read-publication-recovery)
+and [evidence](evidence/2026-12-18-private-read-publication-recovery.json).
+
+Migration 069 is additive and required before opting in across all writers/gateways. Both
+flags remain off by default; no automatic worker or production setting changed. Mention
+accounting, read push cleanup, client ordering and the remaining regional launch gates are
+still open.
