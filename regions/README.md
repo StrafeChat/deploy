@@ -644,3 +644,19 @@ messages, reject stale `MESSAGE_UPDATE` edits, prevent late creates/edits from
 resurrecting deleted messages, and ignore stale `MESSAGE_DELETE` preview rewinds. See
 [the contract and limits](APP_RECOVERY.md#client-out-of-order-event-merging-verified)
 and [evidence](evidence/2026-12-20-client-event-merge.json). Production is unchanged.
+
+
+## Durable Scylla SERIAL Snowflake ID authority verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50645767968)
+passed **105 regional assertions**, applied **68 migrations** (including additive
+`070_snowflake_authority.cql`), and passed all **4 live Scylla cluster tests** on equinox
+`77cac9a84781831167d269d771928a2007d74479`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50645740280),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50645740342), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50645768173). Under
+`REGIONAL_SCYLLA_ID_AUTHORITY=true` (off by default), regional APIs lease fenced snowflake
+node IDs and reserve durable high-water windows via global Scylla SERIAL LWTs with zero
+Redis ID keys, surviving API `SIGKILL`s, paused-holder fencing, backwards clock skew,
+4,096/ms sequence rollover, uncertain replies, and either-region outages. See
+[the contract and limits](APP_RECOVERY.md#durable-scylla-serial-snowflake-id-authority-verified)
+and [evidence](evidence/2026-12-20-scylla-snowflake-authority.json). Production is unchanged.

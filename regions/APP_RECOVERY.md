@@ -675,3 +675,42 @@ reconciliation in headless Chromium and is wired into [Web CI](https://github.co
 which passed. See [recorded evidence](evidence/2026-12-20-client-event-merge.json).
 Mobile and desktop submodule pin updates, live multi-region E2EE session re-sync, and the
 remaining backend/infrastructure regional gates remain open. Production is unchanged.
+
+
+## Durable Scylla SERIAL Snowflake ID authority verified
+
+Equinox `77cac9a84781831167d269d771928a2007d74479` implements Row 1 of the regional
+Redis-replacement requirements: an opt-in, Scylla-backed durable Snowflake ID authority
+(`REGIONAL_SCYLLA_ID_AUTHORITY=true`, defaulting `false`) with additive migration
+`070_snowflake_authority.cql` (`snowflake_nodes` table):
+
+- **Global SERIAL claims & monotonic fencing:** Each `node_id` (0–1023) is leased via
+  `IF NOT EXISTS` on first claim and `IF owner_token = ? AND generation = ? AND lease_expires_at = ?`
+  on takeover, incrementing `generation` monotonically on every takeover. A paused (`SIGSTOP`)
+  or partitioned holder fails closed with `ErrSnowflakeOwnershipLost` and cannot release or
+  interfere with the new owner. Transient startup quorum errors retry until the claim
+  deadline and fail closed if quorum is unavailable.
+- **Durable high-water windows & fresh cross-node timestamps:** Reservations advance
+  `(last_ms, last_seq)` via global SERIAL LWT before dispensing (up to 64 slots within a
+  millisecond), refreshing immediately whenever wall-clock time moves to a new millisecond
+  so cross-region snowflakes stay chronologically ordered. Backwards clock skew, clean
+  release + immediate re-claim, 4,096/ms sequence rollover, and uncertain/timed-out commits
+  never produce duplicate IDs.
+- **Zero Redis ID dependency:** Both Dallas (node 101) and Germany (node 102) ran the full
+  3-DC rehearsal on `REGIONAL_SCYLLA_ID_AUTHORITY=true` with zero `cluster:snowflake*` keys
+  in Redis, surviving repeated API `SIGKILL` restarts, Dallas loss/rejoin, and Germany loss.
+
+The [expanded 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50645767968)
+passed **105 regional assertions**, applied **68 migrations** cleanly (including `070`),
+and passed all **4 live Scylla cluster tests** (`TestLiveScyllaSnowflakeExclusiveClaimAndRange`,
+`TestLiveScyllaSnowflakeTakeoverPauseAndClockSkew`, `TestLiveScyllaSnowflakeCleanReleaseAndSeqRollover`,
+`TestLiveScyllaSnowflakeUncertainReplySkipsWithoutDuplicate`) alongside all 18 prior live
+repository test groups. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50645740280),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50645740342), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50645768173) passed.
+See [recorded evidence](evidence/2026-12-20-scylla-snowflake-authority.json).
+
+The existing Redis allocator remains the default and is not retired yet (mixed Redis and
+Scylla ID authorities must not share the same node range). Remaining Redis authorities
+(pub/sub, periodic job leases, rate limits, voice routing) and infrastructure gates remain
+open. Production is unchanged.
