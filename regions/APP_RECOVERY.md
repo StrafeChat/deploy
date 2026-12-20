@@ -574,3 +574,47 @@ read-before-message arrival ordering, suspended-app behavior, and rollout of upd
 clients remain open gates before enabling delayed phone cleanup in regional recovery.
 Mention accounting and the other regional launch gates remain open. Production and
 released clients are unchanged.
+
+
+## Atomic, membership-bound private mention baselines verified
+
+Equinox `a18cb0e17bdfb3cf2b9c6e5e913394dc41c8ba4f` closes the private-room mention-baseline
+crash and concurrency gaps under the existing `REGIONAL_ROOM_PREVIEW_RECOVERY` flag without
+a new migration:
+
+- **Caught-up ACKs commit atomically:** When `UpdateReadState` advances a local private room
+  to or past `rooms.last_message_id`, it snapshots `room_mention_counts` before the LWT and
+  writes `last_read_message_id`, monotonic `mention_count_baseline`, and `read_gateway_dirty`
+  in the same conditional CQL statement. An API `SIGKILL` after cursor persistence no longer
+  leaves a caught-up room with a stranded unread mention badge after `reconcile-reads`.
+- **Partial ACKs preserve newer mentions:** When `lastReadMessageID < rooms.last_message_id`,
+  `UpdateReadState` advances `last_read_message_id` and `read_gateway_dirty` without touching
+  `mention_count_baseline`, so acknowledging an older message does not swallow unread mentions
+  in newer messages.
+- **Monotonic, membership-bound baseline updates:** `SetMentionCountBaseline` on flagged local
+  private rooms uses `advancePrivateMentionBaseline`, binding to `joined_at` and
+  `read_membership_revision`, refusing backwards overwrites (`ErrMentionBaselineUnchanged`),
+  capturing `read_gateway_dirty` (so `clearStrandedMentions` also recovers interrupted clears),
+  and never resurrecting a removed `rooms_by_user` row or mutating a later rejoin.
+- **Clean group-PM rejoin seeding:** `AddParticipant` on flagged local private rooms seeds
+  `mention_count_baseline` from `room_mention_counts`, preventing pre-leave mentions from
+  resurfacing on rejoin.
+- **Read-boundary delete rollback guard:** `rollbackDeletedMentionsSync` skips users whose
+  `LastReadMessageID >= msg.ID`, preventing deletion of an already-read message from consuming
+  a newer unread mention.
+
+The [expanded regional rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50634974274)
+passed **92 regional assertions** using deploy `00021ab699de3b64dc6985bb8b182fbf83c87832`
+and equinox `a18cb0e17bdfb3cf2b9c6e5e913394dc41c8ba4f`. All **16 live repository test groups**
+(including 11 new mention-baseline concurrency, partial-ACK, removed-row, rejoin/same-timestamp-rejoin,
+and baseline-seeding cases), [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50634892758),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50634892716),
+and [deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50634974481) passed.
+See [recorded evidence](evidence/2026-12-20-private-mention-baselines.json).
+
+`room_mention_counts` increments on message create and decrements on unread delete remain
+separate non-idempotent Scylla counter writes; they are not coupled to message commit/delete
+LWTs, and racing create-vs-ACK or delete-vs-ACK counter mutations remain open limits.
+Space-room read cursors/baselines, delayed phone cleanup device verification, client event
+merging, and the remaining regional launch gates remain open. Both flags remain off by
+default and production is unchanged.

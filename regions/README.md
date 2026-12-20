@@ -582,3 +582,35 @@ Automatic delayed phone cleanup remains gated: the inspected iOS implementation 
 the whole room notification group and must protect newer unread notifications first.
 The existing regional recovery command still covers gateway reloads only. No production
 or mobile changes were made.
+
+
+## iOS bounded read-cleanup verified
+
+[Mobile CI](https://github.com/StrafeChat/mobile/actions/runs/50389340105) passed all
+three jobs (`checks`, `ios`, `android`) on `regional-ios-read-cleanup` (`83c5476`): all 41
+shared Swift tests (including 6 new `PushReadCleanupTests`), 1,505 JS tests, the unsigned
+iOS simulator build with embedded `StrafeNotificationService.appex`, and the Android debug
+APK build passed. See [the contract](APP_RECOVERY.md#ios-bounded-read-cleanup-verified)
+and [evidence](evidence/2026-12-18-ios-bounded-read-cleanup.json). Physical-device APNs
+verification, arrival-order testing, and client rollout remain open before enabling
+delayed phone cleanup.
+
+
+## Private mention baselines verified
+
+The [latest rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50634974274)
+passed **92 regional assertions** and **16 live repository test groups** on equinox
+`a18cb0e17bdfb3cf2b9c6e5e913394dc41c8ba4f`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50634892758),
+[115 federation privacy checks](https://github.com/StrafeChat/equinox/actions/runs/50634892716),
+and [deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50634974481). Caught-up
+private ACKs now commit cursor, monotonic mention baseline, and `read_gateway_dirty`
+atomically in one LWT; partial ACKs preserve newer unread mentions; standalone baseline
+writes cannot move backwards or resurrect removed memberships; group-PM rejoins seed
+baselines from current counters; and delete rollback skips already-read messages. See
+[the contract and limits](APP_RECOVERY.md#atomic-membership-bound-private-mention-baselines-verified)
+and [evidence](evidence/2026-12-20-private-mention-baselines.json).
+
+No new migration was needed; both flags remain off by default and production is unchanged.
+Counter-level mention increments/decrements on create/delete, space-room read/mention
+recovery, physical-device iOS push testing, client event merging, and the remaining
+regional launch gates are still open.
