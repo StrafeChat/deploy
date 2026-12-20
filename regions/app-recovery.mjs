@@ -1,6 +1,7 @@
 // Same-instance real API/gateway baseline. Synthetic accounts only. No durable
 // publication/replay implementation or complete client E2EE certification.
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 
 if (process.env.REGIONAL_APP_DISPOSABLE !== '1') throw new Error('Disposable app fixture required')
@@ -18,6 +19,24 @@ for (const id of Object.values(ids)) {
 }
 const parse = text => JSON.parse(text.replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"$2"'))
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+function totpCode(secret, stepOffset = 0) {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  const clean = secret.replace(/=+$/,'').toUpperCase().replace(/[^A-Z2-7]/g,'')
+  let bits = 0, val = 0
+  const bytes = []
+  for (const ch of clean) {
+    val = (val << 5) | alpha.indexOf(ch)
+    bits += 5
+    if (bits >= 8) { bytes.push((val >>> (bits - 8)) & 0xff); bits -= 8 }
+  }
+  const step = Math.floor(Date.now() / 30000) + stepOffset
+  const msg = Buffer.alloc(8)
+  msg.writeBigUInt64BE(BigInt(step))
+  const h = crypto.createHmac('sha1', Buffer.from(bytes)).update(msg).digest()
+  const off = h[h.length - 1] & 0x0f
+  const num = ((h[off] & 0x7f) << 24) | ((h[off+1] & 0xff) << 16) | ((h[off+2] & 0xff) << 8) | (h[off+3] & 0xff)
+  return String(num % 1000000).padStart(6, '0')
+}
 const checks = []
 function check(condition, name) {
   if (!condition) throw new Error(name)
@@ -364,11 +383,26 @@ try {
   await must(G,bob.token,'POST',`/spaces/${sp}/ack-all`)
   const spAfterAll=spaceRoomIn(await spaceList(D,bob))
   check(String(spAfterAll.last_read_message_id)===String(spFour.id)&&(spAfterAll.mention_count||0)===0&&/cleared=0/.test(readSweep(ids.GERMANY_API)),'space AckAll advances cursor and baseline cleanly without leaving recovery markers')
-  // Scylla SERIAL ID & lease authority: zero Redis snowflake, job-claim, lease or nonce keys.
+  // Scylla SERIAL ID, lease & auth ephemeral state authority: cross-region 2FA + zero Redis keys.
+  const mfaUser=await account(D,'mfa_regional')
+  const totpSetup=await must(D,mfaUser.token,'POST','/users/@me/2fa/totp/setup')
+  check(typeof totpSetup.secret==='string'&&totpSetup.secret.length>=16,'TOTP setup returns secret on Dallas')
+  const enableRes=await must(D,mfaUser.token,'POST','/users/@me/2fa/totp/enable',{code:totpCode(totpSetup.secret,-1)})
+  check(Array.isArray(enableRes.recovery_codes)&&enableRes.recovery_codes.length>0,'TOTP enable succeeds using step-1 code')
+  const loginChallenge=await must(D,null,'POST','/auth/login',{email:'mfa_regional@example.com',password:'Regional-fixture-Password1!'})
+  check(loginChallenge.mfa_required===true&&typeof loginChallenge.mfa_token==='string'&&loginChallenge.mfa_token.length>0,'Dallas login issues Scylla-backed pending MFA token')
+  const currentCode=totpCode(totpSetup.secret,0)
+  const crossRegionMFA=await must(G,null,'POST','/auth/2fa/totp',{mfa_token:loginChallenge.mfa_token,code:currentCode})
+  check(typeof crossRegionMFA.token==='string'&&crossRegionMFA.token.length>0,'Germany completes Dallas-issued pending MFA login via Scylla auth state')
+  const replayChallenge=await must(G,null,'POST','/auth/login',{email:'mfa_regional@example.com',password:'Regional-fixture-Password1!'})
+  const replayRes=await req(D,null,'POST','/auth/2fa/totp',{mfa_token:replayChallenge.mfa_token,code:currentCode})
+  check(replayRes.status===400||replayRes.status===401,'Dallas rejects cross-region TOTP code replay via Scylla SERIAL guard')
   const redisSnowflakeKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:snowflake*').trim()
   check(redisSnowflakeKeys==='','Scylla ID authority creates no Redis snowflake lease or clock keys')
   const redisLeaseKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:job:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:lease:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','fed:nonce:*').trim()
   check(redisLeaseKeys==='','Scylla lease authority creates no Redis job-claim, lease or federation-nonce keys')
+  const redisAuthStateKeys=['regionalapp:mfa:*','regionalapp:webauthn:*','regionalapp:sso:*','regionalapp:captcha:spent:*','regionalapp:email:*'].map(p=>docker('exec',ids.REDIS,'redis-cli','KEYS',p).trim()).join('')
+  check(redisAuthStateKeys==='','Scylla auth state authority creates no Redis MFA, WebAuthn, SSO, captcha or email-token keys')
   check(((BigInt(spFour.id)>>12n)&1023n)===101n&&((BigInt(spTwo.id)>>12n)&1023n)===102n,'regional APIs issue Scylla-backed snowflakes with their own fenced node IDs')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
@@ -391,7 +425,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority and Scylla SERIAL job-claim/lease/federation-nonce authority (zero Redis ID/lease/nonce keys); one shared Redis for pub/sub and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, Scylla SERIAL job-claim/lease/federation-nonce authority, and Scylla SERIAL auth ephemeral state authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token keys); one shared Redis for pub/sub and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

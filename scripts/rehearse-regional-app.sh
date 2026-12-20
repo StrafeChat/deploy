@@ -91,7 +91,7 @@ start_app() {
   docker run -d --name "$node" --network "$network" --restart=no --user "$(id -u):$(id -g)" \
     --label strafe.regional-app="$name" --entrypoint "/tmp/$binary" -v "$work/$binary:/tmp/$binary:ro" \
     -v "$work/reconcile-reads:/tmp/reconcile-reads:ro" -v "$work/reconcile-messages:/tmp/reconcile-messages:ro" -v "$work/reconcile-room:/tmp/reconcile-room:ro" -v "$work/fault/$dc:/tmp/regionalfault" \
-    -e REGIONAL_MESSAGE_RECOVERY=true -e REGIONAL_ROOM_PREVIEW_RECOVERY=true -e REGIONAL_SCYLLA_ID_AUTHORITY=true -e REGIONAL_SCYLLA_LEASES=true -e REGIONAL_FAULT_DIR=/tmp/regionalfault \
+    -e REGIONAL_MESSAGE_RECOVERY=true -e REGIONAL_ROOM_PREVIEW_RECOVERY=true -e REGIONAL_SCYLLA_ID_AUTHORITY=true -e REGIONAL_SCYLLA_LEASES=true -e REGIONAL_SCYLLA_AUTH_STATE=true -e REGIONAL_FAULT_DIR=/tmp/regionalfault \
     -e ENV_FILE=/dev/null -e FEDERATION_DOMAIN=regional.test \
     -e FEDERATION_PUBLIC_URL=http://regional.test -e FEDERATION_GATEWAY_URL=ws://regional.test/events \
     -e FEDERATION_ALLOW_INSECURE=true -e FEDERATION_SIGNING_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
