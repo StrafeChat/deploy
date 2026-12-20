@@ -364,9 +364,11 @@ try {
   await must(G,bob.token,'POST',`/spaces/${sp}/ack-all`)
   const spAfterAll=spaceRoomIn(await spaceList(D,bob))
   check(String(spAfterAll.last_read_message_id)===String(spFour.id)&&(spAfterAll.mention_count||0)===0&&/cleared=0/.test(readSweep(ids.GERMANY_API)),'space AckAll advances cursor and baseline cleanly without leaving recovery markers')
-  // Scylla SERIAL ID authority: zero Redis snowflake keys and exact per-region node bits.
+  // Scylla SERIAL ID & lease authority: zero Redis snowflake, job-claim, lease or nonce keys.
   const redisSnowflakeKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:snowflake*').trim()
   check(redisSnowflakeKeys==='','Scylla ID authority creates no Redis snowflake lease or clock keys')
+  const redisLeaseKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:job:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:lease:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','fed:nonce:*').trim()
+  check(redisLeaseKeys==='','Scylla lease authority creates no Redis job-claim, lease or federation-nonce keys')
   check(((BigInt(spFour.id)>>12n)&1023n)===101n&&((BigInt(spTwo.id)>>12n)&1023n)===102n,'regional APIs issue Scylla-backed snowflakes with their own fenced node IDs')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
@@ -389,7 +391,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority with fenced high-water claims (zero Redis ID keys); one shared Redis for pub/sub and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority and Scylla SERIAL job-claim/lease/federation-nonce authority (zero Redis ID/lease/nonce keys); one shared Redis for pub/sub and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error
