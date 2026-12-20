@@ -323,6 +323,48 @@ try {
   check(!(gg.ready.rooms||[]).some(r=>String(r.id)===String(group.id)),'fresh READY does not restore departed group PM membership')
   check(String(pmIn(gg.ready.rooms||[]).last_read_message_id)===String(expectedRead),'fresh READY retains monotonic private-room read cursor')
 
+  // Space text-room read cursors, atomic caught-up mention baselines, AckAll and
+  // pending read-publication recovery use the same opt-in flag and reconcile-reads.
+  const spaceList=async(region,user)=>await must(region,user.token,'GET',`/spaces/${sp}/rooms`)
+  const spaceRoomIn=rows=>rows.find(r=>String(r.id)===String(room.id))
+  await must(G,bob.token,'PATCH',`/rooms/${room.id}/notify-settings`,{muted:true,notify_mode:2})
+  const spOne=await send(D,alice,room.id,{plaintext:`space ping one <@${bob.id}>`})
+  const spTwo=await send(G,alice,room.id,{plaintext:`space ping two <@${bob.id}>`})
+  check((spaceRoomIn(await spaceList(G,bob)).mention_count||0)===2,'space room mentions increment unread mention badge')
+  await must(D,bob.token,'POST',`/rooms/${room.id}/ack`,{message_id:String(spOne.id)})
+  const spPartial=spaceRoomIn(await spaceList(G,bob))
+  check(String(spPartial.last_read_message_id)===String(spOne.id)&&(spPartial.mention_count||0)===2&&spPartial.muted===true&&spPartial.notify_mode===2,'partial space ACK advances cursor and preserves newer mentions and notification settings')
+  await Promise.all([
+    must(D,bob.token,'POST',`/rooms/${room.id}/ack`,{message_id:String(spOne.id)}),
+    must(G,bob.token,'POST',`/rooms/${room.id}/ack`,{message_id:String(spTwo.id)})
+  ])
+  check([await spaceList(D,bob),await spaceList(G,bob)].every(rows=>{const r=spaceRoomIn(rows);return String(r.last_read_message_id)===String(spTwo.id)&&(r.mention_count||0)===0}),'concurrent cross-region space ACKs retain highest cursor and clear mentions in both APIs')
+  await must(D,bob.token,'POST',`/rooms/${room.id}/ack`,{message_id:String(spOne.id)})
+  const spStale=spaceRoomIn(await spaceList(G,bob))
+  check(String(spStale.last_read_message_id)===String(spTwo.id)&&(spStale.mention_count||0)===0,'later stale space ACK cannot move cursor or mention baseline backwards')
+  const spThree=await send(G,alice,room.id,{plaintext:`space ping crash <@${bob.id}>`})
+  check((spaceRoomIn(await spaceList(G,bob)).mention_count||0)===1,'space room mention appears before crashed ACK')
+  for(const file of ['arm','claimed','ready']) fs.rmSync(faultDir+'/'+file,{force:true})
+  fs.writeFileSync(faultDir+'/arm','ack '+room.id)
+  const pendingSpaceRead=req(D,bob.token,'POST',`/rooms/${room.id}/ack`,{message_id:String(spThree.id)}).catch(()=>({status:0}))
+  await eventually(()=>fs.existsSync(faultDir+'/ready'),'space read cursor commit barrier')
+  const spAfterBarrier=spaceRoomIn(await spaceList(G,bob))
+  check(fs.readFileSync(faultDir+'/ready','utf8').trim()===String(spThree.id)&&String(spAfterBarrier.last_read_message_id)===String(spThree.id)&&(spAfterBarrier.mention_count||0)===0,'space read cursor, mention baseline and pending publication survive atomically before HTTP acknowledgement')
+  docker('kill','--signal','KILL',ids.DALLAS_API)
+  check((await pendingSpaceRead).status===0,'space read ACK API dies after cursor commit before HTTP acknowledgement')
+  check(/cleared=[1-9]/.test(readSweep(ids.GERMANY_API)),'surviving region recovers pending space read publication without room or account ids')
+  await eventually(()=>gg.closed,'Bob socket reloads after space read recovery')
+  check(!gd.closed,'space read recovery does not disconnect other space members')
+  gg=await connect(G,bob,sp)
+  const spReady=spaceRoomIn(gg.ready.space_rooms?.[sp]||[])
+  check(spReady&&String(spReady.last_read_message_id)===String(spThree.id)&&(spReady.mention_count||0)===0&&spReady.muted===true&&spReady.notify_mode===2,'space read recovery READY carries saved cursor, zero mentions and preserved notification settings')
+  docker('start',ids.DALLAS_API)
+  await eventually(async()=>{try{return (await req(D,alice.token,'GET','/users/@me')).status===200}catch{return false}},'space read writer API restart',90000)
+  const spFour=await send(D,alice,room.id,{plaintext:`space ack-all <@${bob.id}>`})
+  await must(G,bob.token,'POST',`/spaces/${sp}/ack-all`)
+  const spAfterAll=spaceRoomIn(await spaceList(D,bob))
+  check(String(spAfterAll.last_read_message_id)===String(spFour.id)&&(spAfterAll.mention_count||0)===0&&/cleared=0/.test(readSweep(ids.GERMANY_API)),'space AckAll advances cursor and baseline cleanly without leaving recovery markers')
+
   // Shared Redis remains healthy throughout these region-loss checks. This does
   // not claim independent Redis failover or durable publication replay.
   docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
@@ -343,7 +385,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space and private room previews with personal-state preservation, membership-bound monotonic private read cursors with atomic caught-up mention baselines and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; one shared Redis; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error
