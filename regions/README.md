@@ -632,3 +632,15 @@ and [evidence](evidence/2026-12-20-space-read-recovery.json).
 Both flags remain off by default and production is unchanged. Counter-level create/delete
 mention races, physical-device iOS push verification, client event merging, shared Redis,
 objects, voice, independent hosts, and rollout remain open launch gates.
+
+
+## Client out-of-order event merging verified
+
+[Web CI](https://github.com/StrafeChat/web.strafe.chat/actions/runs/50640235440) passed
+on `web.strafe.chat` `dev` (`75a52e0`), including the new `check:event-merge` browser
+regression check. Shared SolidJS stores now enforce monotonic room previews on create,
+preserve newer mentions on partial `MESSAGE_ACK`, ignore late mentions on already-read
+messages, reject stale `MESSAGE_UPDATE` edits, prevent late creates/edits from
+resurrecting deleted messages, and ignore stale `MESSAGE_DELETE` preview rewinds. See
+[the contract and limits](APP_RECOVERY.md#client-out-of-order-event-merging-verified)
+and [evidence](evidence/2026-12-20-client-event-merge.json). Production is unchanged.

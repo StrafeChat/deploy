@@ -650,3 +650,28 @@ See [recorded evidence](evidence/2026-12-20-space-read-recovery.json).
 Counter-level mention increments/decrements on create/delete, delayed phone cleanup device
 verification, client event merging, and the remaining regional launch gates remain open.
 Both flags remain off by default and production is unchanged.
+
+
+## Client out-of-order event merging verified
+
+Web `75a52e0a366ff0b881c1125bfb4acc88f86b90d1` hardens the shared SolidJS client stores
+(`src/stores/readState.ts`, `rooms.ts`, `spaces.ts`, `messages.ts`) against out-of-order
+multi-region event delivery and reconnect races:
+
+- **Monotonic `last_message_id` on create and stale-delete guard:** `updateRoomLastMessage`
+  and `updateSpaceRoomLastMessage` only advance `last_message_id` monotonically; stale
+  `MESSAGE_DELETE` events with an older target cannot rewind a newer `last_message_id`.
+- **Partial and stale `MESSAGE_ACK` handling:** `ackRoomFromEvent` advances `lastReadMessageId`
+  monotonically and preserves `mentionCount` when the ACK is older than the room's latest
+  known message; caught-up ACKs clear `mentionCount`. `applyIncomingMentionSignal` ignores
+  mentions on already-read or deleted messages.
+- **Stale edit and delete-resurrection guards:** `updateMessageFromEvent` ignores stale
+  `MESSAGE_UPDATE` payloads with older `updated_at` timestamps; `removeMessageFromEvent`
+  records bounded per-room tombstones so late or in-flight async creates/edits cannot
+  resurrect deleted messages.
+
+`npm run check:event-merge` exercises all six scenarios plus authoritative `READY`
+reconciliation in headless Chromium and is wired into [Web CI](https://github.com/StrafeChat/web.strafe.chat/actions/runs/50640235440),
+which passed. See [recorded evidence](evidence/2026-12-20-client-event-merge.json).
+Mobile and desktop submodule pin updates, live multi-region E2EE session re-sync, and the
+remaining backend/infrastructure regional gates remain open. Production is unchanged.

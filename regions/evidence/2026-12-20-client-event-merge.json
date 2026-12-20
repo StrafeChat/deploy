@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-20",
+  "web_branch": "dev",
+  "web_source_commit": "75a52e0a366ff0b881c1125bfb4acc88f86b90d1",
+  "web_ci": "https://github.com/StrafeChat/web.strafe.chat/actions/runs/50640235440",
+  "production_changed": false,
+  "client_merge_contract": {
+    "monotonic_previews": "updateRoomLastMessage (stores/rooms.ts) and updateSpaceRoomLastMessage (stores/spaces.ts) advance last_message_id monotonically on MESSAGE_CREATE so out-of-order events cannot rewind previews or hide unread indicators",
+    "partial_and_stale_acks": "ackRoomFromEvent (stores/readState.ts) advances lastReadMessageId monotonically and preserves mentionCount when a MESSAGE_ACK is older than the room's latest known message ID; caught-up ACKs clear mentionCount",
+    "late_mention_signals": "applyIncomingMentionSignal (stores/messages.ts) ignores MESSAGE_CREATE mention increments for messages already at or before lastReadMessageId or already deleted",
+    "stale_edit_guard": "updateMessageFromEvent (stores/messages.ts) compares updated_at timestamps and ignores stale out-of-order MESSAGE_UPDATE events",
+    "delete_tombstones": "removeMessageFromEvent records bounded per-room tombstones (256/room, cleared on room/session clear) so late or in-flight async MESSAGE_CREATE / MESSAGE_UPDATE events cannot resurrect deleted messages",
+    "stale_delete_preview_guard": "setRoomLastMessageId and setSpaceRoomLastMessageId ignore stale MESSAGE_DELETE last_message_id rewinds when the room's current last_message_id is already newer than the deleted message ID"
+  },
+  "validation": [
+    "npm run check:event-merge passed in headless Chromium against the real SolidJS stores.",
+    "npm run typecheck, npm run check:i18n, npm run lint (0 errors), and npm run build passed locally.",
+    "Web CI (run 50640235440) passed all checks including check:event-merge, check:scrollbars, check:bios, check:profile-chrome, npm audit, and production build."
+  ],
+  "limits": [
+    "No production instance deployment, backend recovery flags, or mobile/desktop submodule bumps were made in this step.",
+    "This certifies SolidJS store merging for out-of-order gateway events and authoritative READY hydration in a browser test fixture; live multi-region E2EE Megolm session re-sync, mobile/desktop submodule pin updates, and full history paging under live regional failover remain open."
+  ]
+}
