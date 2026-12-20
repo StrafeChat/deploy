@@ -618,3 +618,35 @@ LWTs, and racing create-vs-ACK or delete-vs-ACK counter mutations remain open li
 Space-room read cursors/baselines, delayed phone cleanup device verification, client event
 merging, and the remaining regional launch gates remain open. Both flags remain off by
 default and production is unchanged.
+
+
+## Space-room read cursor, mention-baseline and publication recovery verified
+
+Equinox `35d6512c1987d6083346e527d30d34e5ea2d67b7` extends the same `REGIONAL_ROOM_PREVIEW_RECOVERY`
+guarantees to space rooms (`TypeSpaceText`, `TypeSpaceVoice`, `TypeThread`) with no new migration:
+
+- **First-write and CAS monotonic cursors:** `advanceSpaceReadCursor` inserts `rooms_by_user`
+  with `IF NOT EXISTS` on first write (retrying cleanly into CAS if two regions race) and
+  updates subsequent writes with conditional LWTs while preserving `muted`/`notify_mode`.
+- **Atomic caught-up mention baselines & partial-ACK protection:** Caught-up space ACKs
+  (`lastReadMessageID >= rooms.last_message_id`) commit `last_read_message_id`, monotonic
+  `mention_count_baseline`, and `read_gateway_dirty` in one LWT; partial space ACKs advance
+  the cursor without clearing unread mentions in newer messages. Empty space rooms ignore
+  future cursor advancement.
+- **Guarded standalone baselines, `AckAll`, and clean non-ACK callers:** `SetMentionCountBaseline`
+  uses `advanceSpaceMentionBaseline` (monotonic, captures `read_gateway_dirty`, zero target is
+  a no-op without creating a row). `AckAll` captures and completes per-room `ReadMutationReceipt`s
+  and skips unchanged rooms; `markPreJoinHistoryRead` and `StoreFederated` complete their
+  markers immediately because they publish no `MESSAGE_ACK`.
+
+The [expanded regional rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50637571280)
+passed **103 regional assertions** and **18 live repository test groups** (including 7 new
+space-read and space-baseline cases) using deploy `8885b4177d79974aee1c9d8e42af7661bc18f8a9`
+and equinox `35d6512c1987d6083346e527d30d34e5ea2d67b7`. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50637491780),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50637491830), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50637571571) passed.
+See [recorded evidence](evidence/2026-12-20-space-read-recovery.json).
+
+Counter-level mention increments/decrements on create/delete, delayed phone cleanup device
+verification, client event merging, and the remaining regional launch gates remain open.
+Both flags remain off by default and production is unchanged.

@@ -614,3 +614,21 @@ No new migration was needed; both flags remain off by default and production is 
 Counter-level mention increments/decrements on create/delete, space-room read/mention
 recovery, physical-device iOS push testing, client event merging, and the remaining
 regional launch gates are still open.
+
+
+## Space-room read and baseline recovery verified
+
+The [latest rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50637571280)
+passed **103 regional assertions** and **18 live repository test groups** on equinox
+`35d6512c1987d6083346e527d30d34e5ea2d67b7`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50637491780),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50637491830), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50637571571). Space rooms
+(`TypeSpaceText`, `TypeSpaceVoice`, `TypeThread`) now share the same monotonic cursor,
+atomic caught-up mention baseline, partial-ACK protection, `AckAll` receipt completion,
+and `reconcile-reads` crash recovery as private rooms, with no new migration. See
+[the contract and limits](APP_RECOVERY.md#space-room-read-cursor-mention-baseline-and-publication-recovery-verified)
+and [evidence](evidence/2026-12-20-space-read-recovery.json).
+
+Both flags remain off by default and production is unchanged. Counter-level create/delete
+mention races, physical-device iOS push verification, client event merging, shared Redis,
+objects, voice, independent hosts, and rollout remain open launch gates.
