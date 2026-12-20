@@ -195,8 +195,14 @@ PM rooms also get `call_started` / `call_ended` system messages.
   and concealment at zero with audio that still sounds bad means the problem is acoustic
   (two devices in one room feeding each other, a suppressor eating speech), not the
   network.
-- Speaking rings come from LiveKit's active-speaker updates, for everyone including you.
-  A priority speaker ducks everyone else; the ducking is released 700 ms after they
+- Speaking rings are worked out on each device (`lib/voice/speaking.ts`), not taken from
+  LiveKit's active-speaker updates, which arrive every 400 ms after smoothing and lit a
+  ring half a second or more late. A browser measures each remote microphone with an
+  analyser in its playback chain (the decrypted audio it plays); the phone app reads the
+  receivers' statistics, and also keeps LiveKit's list in case those report nothing; your
+  own ring follows your microphone level while it is actually sending. A ring lights
+  within one poll (100 ms, 150 ms on a phone) and holds 350 ms through pauses. Nothing is
+  sent anywhere for this. A priority speaker ducks everyone else; the ducking is released 700 ms after they
   stop, because speaker detection flips on every breath and following each flip pumped
   the others' volume.
 - Camera and screen tracks are attached straight to `<video>` elements in the tiles. The
