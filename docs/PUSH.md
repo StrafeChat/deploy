@@ -338,10 +338,12 @@ This is queue acceptance, not proof of delivery or notification removal. Stream 
 worker/provider failures, a crash before the producer runs, notification/read ordering and
 per-device rendering remain separate concerns. The regional read-state marker currently
 certifies gateway reload publication only; its recovery command does not enqueue delayed
-phone cleanup. Extending it is gated on client handling: the inspected native iOS renderer
-removes the whole room group for a read push, whereas Android filters messages against the
-read-up-to ID. Delayed cleanup must not be enabled until newer unread notifications are
-protected and that behavior has been tested on devices.
+phone cleanup. Extending it is gated on client handling and device validation. The regional iOS candidate
+carries the read-up-to ID through both silent-push and alert-extension removal, preserving
+newer notifications and entries without a trustworthy message ID. Android already filters
+messages against that ID. Older released clients may still clear a whole room group.
+Delayed cleanup must not be enabled until the required client versions and device-level
+notification ordering have been verified.
 
 
 ### Who is notified

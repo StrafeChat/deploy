@@ -1,0 +1,82 @@
+{
+  "date": "2026-12-18",
+  "mobile_branch": "regional-ios-read-cleanup",
+  "mobile_source_commit": "83c5476d3ffca8545dd8d53c5727ce4b65ae4fc1",
+  "mobile_ci": "https://github.com/StrafeChat/mobile/actions/runs/50389340105",
+  "jobs": {
+    "checks": {
+      "conclusion": "success",
+      "url": "https://github.com/StrafeChat/mobile/actions/runs/50389340105/job/155462774900",
+      "js_test_suites": 132,
+      "js_tests": 1505,
+      "checks_passed": [
+        "build:crypto-host",
+        "check:release",
+        "check:typecheck-wrapper",
+        "typecheck",
+        "lint",
+        "npm test -- --ci (132 suites, 1505 tests)",
+        "check:i18n (433 mobile keys in 6 locales)",
+        "check:overrides (35 overrides)",
+        "check:drift (voice 6 files, e2ee 2 files)",
+        "expo export --platform android",
+        "npm audit --audit-level=high",
+        "web typecheck"
+      ]
+    },
+    "ios": {
+      "conclusion": "success",
+      "url": "https://github.com/StrafeChat/mobile/actions/runs/50389340105/job/155464545411",
+      "swift_tests_executed": 41,
+      "swift_tests_failed": 0,
+      "new_swift_tests": {
+        "PushReadCleanupTests": {
+          "testCallEndAndExplicitRoomClearingRemainUnbounded": "PASS",
+          "testDelayedReadKeepsNewerNotificationsAndOtherAccounts": "PASS",
+          "testReadCursorAdvancesWithoutRoundingLargeIDs": "PASS",
+          "testReadsRequireAValidCursorInTheEncryptedPayload": "PASS",
+          "testRoutingUsesOnlyRenderedMessageMetadata": "PASS",
+          "testUnknownOrInvalidCursorCannotDeleteNotifications": "PASS"
+        }
+      },
+      "updated_swift_suites": [
+        "PushProcessorTests (6 tests passed)",
+        "PushRendererTests (12 tests passed)"
+      ],
+      "build_verification": [
+        "expo prebuild --platform ios succeeded",
+        "unsigned Debug-iphonesimulator build of Strafe.app succeeded",
+        "StrafeNotificationService.appex verified embedded and executable"
+      ]
+    },
+    "android": {
+      "conclusion": "success",
+      "url": "https://github.com/StrafeChat/mobile/actions/runs/50389340105/job/155464545432",
+      "build_verification": [
+        "expo prebuild --platform android succeeded",
+        "debug APK build succeeded"
+      ]
+    }
+  },
+  "production_changed": false,
+  "released_clients_changed": false,
+  "contract": {
+    "shared_selector": "mobile/modules/strafe-push/ios/Shared/PushReadCleanup.swift",
+    "native_adapter": "mobile/modules/strafe-push/ios/Shared/DeliveredPushNotifications.swift",
+    "paths": [
+      "mobile/modules/strafe-push/ios/Module/StrafePushAppDelegateSubscriber.swift",
+      "mobile/modules/strafe-push/ios/NotificationService/NotificationService.swift"
+    ],
+    "comparison": "decimal snowflake strings compared without floating-point rounding",
+    "unknown_metadata": "missing, malformed, or non-message routing metadata is retained rather than removed",
+    "unbounded_paths_preserved": "call-end and explicit user room/account clearing remain unbounded"
+  },
+  "limits": [
+    "No production settings, backend recovery flags, schemas, translations, or released mobile apps changed.",
+    "Backend delayed phone cleanup remains disabled; regional gateway read recovery still does not enqueue delayed phone cleanup.",
+    "Physical-device APNs delivery, simultaneous OS replacement between snapshot and removal, read-before-message arrival ordering, and suspended-app delivery remain uncertified until tested on devices.",
+    "Older released iOS clients without this change may still clear a whole room group on a read push.",
+    "The previous backend/regional evidence entries remain pinned to their recorded source revisions.",
+    "Mention accounting and other regional launch gates remain open."
+  ]
+}

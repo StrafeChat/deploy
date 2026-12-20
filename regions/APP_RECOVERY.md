@@ -527,3 +527,50 @@ CI rather than claiming a new regional app run. No migrations, production settin
 mobile files or automatic retry behavior changed. The next phone-cleanup gate is iOS
 read-up-to filtering and device verification, before adding delayed cleanup to regional
 recovery. Mention accounting and other launch gates remain open.
+
+
+## iOS bounded read-cleanup candidate
+
+Mobile `83c5476d3ffca8545dd8d53c5727ce4b65ae4fc1` carries the read-up-to message ID in the
+existing removal action. Both the app's silent-push subscriber and the Notification Service
+Extension pass that bound to one shared removal selector. It selects only delivered
+notifications in the target account/room whose rendered message ID is at or before the
+cursor. Decimal IDs are compared as strings, preserving adjacent large snowflakes. Missing,
+malformed or non-message metadata is retained rather than guessed to be read. A read payload
+without a valid cursor cannot request removal. Call-end and explicit user room/account
+clearing keep their existing unbounded behavior.
+
+The native adapter removes only selected request identifiers. The same selector computes
+remaining room conversations, so a newer retained message keeps its room in the badge.
+The extension already stores the necessary message ID in rendered notification routing;
+no new stored content, crypto changes, dependencies, schemas, translations or releases are
+introduced. Six new Swift test cases cover delayed and repeated cleanup, exact large IDs,
+account isolation, unknown metadata, malformed cursors, badge retention and call-end/manual
+clearing. Existing decryption/renderer tests now expect the read bound to survive processing.
+
+This candidate addresses notifications present when iOS takes its delivered-notification
+snapshot. It does not certify physical-device APNs behavior, simultaneous OS replacement
+between snapshot and removal, read-before-message arrival, or delivery while the app is
+suspended. Backend delayed phone cleanup remains disabled; the regional gateway recovery
+marker still does not certify phone cleanup. The previous regional/backend evidence retains
+its recorded source revisions. Production and released clients are unchanged.
+
+
+## iOS bounded read-cleanup verified
+
+[Mobile CI](https://github.com/StrafeChat/mobile/actions/runs/50389340105) passed all
+three jobs (`checks`, `ios`, `android`) on branch `regional-ios-read-cleanup` at commit
+`83c5476d3ffca8545dd8d53c5727ce4b65ae4fc1`. On macOS, all **41 shared Swift tests** in
+`StrafePushSharedPackageTests` passed (0 failures), including all 6 new
+`PushReadCleanupTests` cases and the updated `PushProcessorTests` and `PushRendererTests`.
+The unsigned iOS simulator build of `Strafe.app` compiled both removal paths and verified
+`StrafeNotificationService.appex` is embedded and executable. JavaScript checks (132 suites,
+1,505 tests, typecheck, lint, i18n, overrides, drift, Android export, npm audit, web
+typecheck) and the Android debug APK compatibility build also passed. See
+[evidence](evidence/2026-12-18-ios-bounded-read-cleanup.json).
+
+Native unit/compile verification is complete, but physical-device APNs delivery,
+read-before-message arrival ordering, suspended-app behavior, and rollout of updated iOS
+clients remain open gates before enabling delayed phone cleanup in regional recovery.
+Mention accounting and the other regional launch gates remain open. Production and
+released clients are unchanged.
