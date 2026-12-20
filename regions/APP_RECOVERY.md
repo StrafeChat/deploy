@@ -749,3 +749,39 @@ See [recorded evidence](evidence/2026-12-20-scylla-leases-and-nonces.json).
 Mixed Redis and Scylla lease/nonce authorities must not run simultaneously across replicas
 of the same instance. Remaining Redis authorities (pub/sub, auth/security transient state,
 rate limits, voice routing) and infrastructure gates remain open. Production is unchanged.
+
+
+## Durable Scylla SERIAL auth ephemeral state verified
+
+Equinox `53901a64095a6863c5bf2b103d49b3fc3182da7a` moves single-use auth and security
+ephemeral state off single-Redis onto durable Scylla SERIAL CAS (`REGIONAL_SCYLLA_AUTH_STATE=true`,
+defaulting `false`) with additive migration `072_auth_ephemeral_state.cql`
+(`auth_ephemeral_state` table with explicit `expires_at` timestamps and Scylla TTLs):
+
+- **SSO OIDC state, tickets & step-up tokens (`sso.NewScyllaStore`):** `Put`/`Get`/`Take`/`Del`
+  on `auth_ephemeral_state` (`sso` namespace); `Take` uses global SERIAL
+  `DELETE ... IF value = ? AND expires_at = ?` so concurrent completions across regions
+  yield at most one winner and are ABA-safe.
+- **Altcha CAPTCHA replay guard (`captcha.NewScyllaReplayGuard`):** Global SERIAL
+  `ClaimOnce` (`INSERT ... IF NOT EXISTS USING TTL` with expired-row CAS takeover) blocks
+  replays across regions.
+- **2FA / WebAuthn / Email auth tokens (`auth` service):** Pending MFA logins, MFA
+  attempt counters (global SERIAL CAS `Incr` with strict attempt cap), TOTP replay guards
+  (global SERIAL `ClaimOnce`), WebAuthn login/registration ceremonies, email verification
+  and single-use password-reset tokens, email send cooldowns, and `email:changed` revival
+  markers all run on `ScyllaAuthState` with zero Redis dependency.
+
+The [expanded 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50651351057)
+passed **112 regional assertions**, applied **70 migrations** cleanly (including `072`),
+verified cross-region TOTP enrollment on Dallas, Dallas-issued pending MFA login completed
+on Germany, cross-region TOTP code replay rejection on Dallas, and zero Redis `mfa:*`,
+`webauthn:*`, `sso:*`, `captcha:spent:*`, and `email:*` keys.
+[Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50651224299) (including
+live Scylla `TestLiveScyllaAuthState*` concurrency/expiry/replay tests),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50651224300), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50651351735) passed.
+See [recorded evidence](evidence/2026-12-20-scylla-auth-state.json).
+
+Mixed Redis and Scylla auth-state authorities must not run simultaneously across replicas
+of the same instance. Remaining Redis authorities (gateway pub/sub, presence/rate limits/connection
+caps, voice routing) and infrastructure gates remain open. Production is unchanged.

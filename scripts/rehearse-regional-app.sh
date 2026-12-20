@@ -73,7 +73,7 @@ docker exec -e ENV_FILE=/dev/null -e FEDERATION=false -e TOTP_ENCRYPTION_KEY="$(
   /tmp/regional-migrate -hosts "$(ip "$third")" -keyspace regional_app_fixture -dir /tmp/regional-migrations > "$work/migrations.log" 2>&1
 MESSAGES_TEST_SCYLLA="$(ip "$third"):9042" "$work/messages-test" -test.run 'TestLiveGateway(Recovery|Sweep|Receipt|Preview)' -test.v > "$work/live-recovery.log" 2>&1
 ROOM_PREVIEW_TEST_SCYLLA="$(ip "$third"):9042" "$work/rooms-test" -test.run TestLiveRoomPreview -test.v > "$work/live-preview.log" 2>&1
-CLUSTER_TEST_SCYLLA="$(ip "$third"):9042" "$work/cluster-test" -test.run 'TestLiveScylla(Snowflake|Lease|JobClaim|FederationNonce)' -test.v > "$work/live-cluster.log" 2>&1
+CLUSTER_TEST_SCYLLA="$(ip "$third"):9042" "$work/cluster-test" -test.run 'TestLiveScylla(Snowflake|Lease|JobClaim|FederationNonce|AuthState)' -test.v > "$work/live-cluster.log" 2>&1
 cache="$name-redis";containers+=("$cache")
 volume=$(docker volume create --label strafe.regional-app="$name");volumes+=("$volume")
 docker run -d --name "$cache" --network "$network" --label strafe.regional-app="$name" \

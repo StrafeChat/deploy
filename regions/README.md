@@ -675,3 +675,19 @@ leases (with monotonic `generation` fencing and continuous-ownership `Renew`), a
 federation replay nonces run on global Scylla SERIAL CAS with zero Redis lease/job/nonce
 keys. See [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-leases-job-claims--federation-nonces-verified)
 and [evidence](evidence/2026-12-20-scylla-leases-and-nonces.json). Production is unchanged.
+
+
+## Durable Scylla SERIAL auth ephemeral state verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50651351057)
+passed **112 regional assertions** and applied **70 migrations** (including additive
+`072_auth_ephemeral_state.cql`) on equinox `53901a64095a6863c5bf2b103d49b3fc3182da7a`,
+alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50651224299),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50651224300), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50651351735). Under
+`REGIONAL_SCYLLA_AUTH_STATE=true` (off by default), SSO OIDC state/tickets/step-up tokens,
+Altcha CAPTCHA replay guards, MFA pending logins/attempts, TOTP replay guards, WebAuthn
+ceremonies, and email verification/reset tokens run on global Scylla SERIAL CAS with zero
+Redis auth-state keys, verified across Dallas and Germany. See
+[the contract and limits](APP_RECOVERY.md#durable-scylla-serial-auth-ephemeral-state-verified)
+and [evidence](evidence/2026-12-20-scylla-auth-state.json). Production is unchanged.
