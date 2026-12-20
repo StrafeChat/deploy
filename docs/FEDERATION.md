@@ -796,6 +796,14 @@ the viewer; the home answers with what that viewer may see and nothing is copied
 older home the route is missing and the profile shows no connections; an older viewing
 instance never asks.
 
+Recent activity (the games someone played in the last 14 days, on their profile) works the
+same way: the instance showing the profile asks the account's home
+`POST /users/recent-activity` with `{user, viewer}`, and the home answers with names and times
+only if that viewer is a friend or shares a space, the account turned recent activity on, and
+the viewer is the asking instance's own user. Nothing is copied or relayed; the asking instance
+keeps the answer five minutes and adds game details from its own IGDB lookup. With an older
+home the route is missing and the profile shows none; an older viewing instance never asks.
+
 For account deletion the two sides are the deleted account's home and every other instance:
 
 | Behaviour | With an older peer receiving | With an older home sending |

@@ -313,6 +313,9 @@ services:
       # .env names as when the web container took them, so existing instances keep working.
       GIPHY_API_KEY: ${STRAFE_GIPHY_API_KEY:-}
       HEYPSTER_API_KEY: ${STRAFE_HEYPSTER_API_KEY:-}
+      # Game details from IGDB (a Twitch application's credentials); empty shows names alone.
+      IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
+      IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
       # Connections on profiles. Domain, fediverse and Bluesky need nothing; GitHub and
       # Discord only with the operator's own OAuth app (.env.example "Connections").
       CONNECTIONS_GITHUB_CLIENT_ID: ${CONNECTIONS_GITHUB_CLIENT_ID:-}
@@ -368,6 +371,7 @@ services:
       # The gateway never calls a GIF provider; keep those keys in the API alone.
       GIPHY_API_KEY: ""
       HEYPSTER_API_KEY: ""
+      IGDB_CLIENT_SECRET: ""
     volumes:
       - federation-data:/data
     networks:
