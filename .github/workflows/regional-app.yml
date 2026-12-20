@@ -13,7 +13,7 @@ jobs:
         with:
           repository: StrafeChat/equinox
           # Same-row message recovery candidate; production writer flag stays off.
-          ref: 35d6512c1987d6083346e527d30d34e5ea2d67b7
+          ref: 8c9b24077ae9801364d76362c1aff5e833ee7689
           path: _equinox
       - uses: actions/setup-go@v5
         with:
