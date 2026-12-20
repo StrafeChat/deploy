@@ -660,3 +660,18 @@ Redis ID keys, surviving API `SIGKILL`s, paused-holder fencing, backwards clock 
 4,096/ms sequence rollover, uncertain replies, and either-region outages. See
 [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-snowflake-id-authority-verified)
 and [evidence](evidence/2026-12-20-scylla-snowflake-authority.json). Production is unchanged.
+
+
+## Durable Scylla SERIAL leases, job claims & federation nonces verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50648399296)
+passed **106 regional assertions**, applied **69 migrations** (including additive
+`071_cluster_leases_and_nonces.cql`), and passed all **25 live Scylla test groups** on
+equinox `f9c426a76c7f2b3e9adf9b04264e4ade229927ab`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50648351663),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50648351688), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50648399186). Under
+`REGIONAL_SCYLLA_LEASES=true` (off by default), periodic job claims, federation outbox
+leases (with monotonic `generation` fencing and continuous-ownership `Renew`), and
+federation replay nonces run on global Scylla SERIAL CAS with zero Redis lease/job/nonce
+keys. See [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-leases-job-claims--federation-nonces-verified)
+and [evidence](evidence/2026-12-20-scylla-leases-and-nonces.json). Production is unchanged.

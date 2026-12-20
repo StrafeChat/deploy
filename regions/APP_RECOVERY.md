@@ -714,3 +714,38 @@ The existing Redis allocator remains the default and is not retired yet (mixed R
 Scylla ID authorities must not share the same node range). Remaining Redis authorities
 (pub/sub, periodic job leases, rate limits, voice routing) and infrastructure gates remain
 open. Production is unchanged.
+
+
+## Durable Scylla SERIAL leases, job claims & federation nonces verified
+
+Equinox `f9c426a76c7f2b3e9adf9b04264e4ade229927ab` implements Row 5 of the regional
+Redis-replacement requirements: opt-in Scylla SERIAL CAS ownership for periodic job claims
+(`cluster.Claim`), exclusive leases (`cluster.NewLease`, used by federation outbox workers),
+and cross-region federation replay-nonce deduplication (`REGIONAL_SCYLLA_LEASES=true`,
+defaulting `false`) with additive migration `071_cluster_leases_and_nonces.cql`
+(`cluster_leases` and `federation_nonces` tables):
+
+- **Periodic job claims (`cluster.Claim`):** Global SERIAL CAS on `cluster_leases`
+  (`job:<name>`) with 9/10 round TTL; fails closed (`false`) on Scylla unavailability so
+  outages never trigger duplicate sweeps across replicas.
+- **Fenced exclusive leases (`cluster.Lease`):** Global SERIAL CAS with strictly monotonic
+  `generation` fencing. `Renew` enforces continuous ownership—failing closed after any TTL
+  lapse even before another process takes over—and `Release` clears ownership only while
+  `(owner_token, generation)` still matches.
+- **Cross-region federation replay nonces (`ClaimFederationNonce`):** Global SERIAL
+  `INSERT ... IF NOT EXISTS USING TTL` on `federation_nonces`, rejecting replays across all
+  regions (`401`) and failing closed (`503`) if Scylla is unavailable.
+
+The [expanded 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50648399296)
+passed **106 regional assertions**, applied **69 migrations** cleanly (including `071`),
+verified zero Redis `cluster:job:*`, `cluster:lease:*`, `cluster:snowflake*`, and
+`fed:nonce:*` keys, and passed all **25 live Scylla test groups** (including
+`TestLiveScyllaLeaseExclusivityTakeoverAndFencing`, `TestLiveScyllaJobClaimPerRoundAndExpiry`,
+and `TestLiveScyllaFederationNonceReplayProtection`). [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50648351663),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50648351688), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50648399186) passed.
+See [recorded evidence](evidence/2026-12-20-scylla-leases-and-nonces.json).
+
+Mixed Redis and Scylla lease/nonce authorities must not run simultaneously across replicas
+of the same instance. Remaining Redis authorities (pub/sub, auth/security transient state,
+rate limits, voice routing) and infrastructure gates remain open. Production is unchanged.
