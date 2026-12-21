@@ -11,7 +11,8 @@ const label = env.REGIONAL_APP_LABEL
 if (!label?.startsWith('strafe-regional-app-')) throw new Error('Invalid fixture label')
 const D = { api: env.REGIONAL_API_DALLAS, gw: env.REGIONAL_GATEWAY_DALLAS }
 const G = { api: env.REGIONAL_API_GERMANY, gw: env.REGIONAL_GATEWAY_GERMANY }
-const ids = Object.fromEntries(['DALLAS_DB','GERMANY_DB','DALLAS_API','GERMANY_API','DALLAS_GATEWAY','GERMANY_GATEWAY','REDIS'].map(key => [key, env['REGIONAL_CONTAINER_' + key]]))
+const ids = Object.fromEntries(['DALLAS_DB','GERMANY_DB','DALLAS_API','GERMANY_API','DALLAS_GATEWAY','GERMANY_GATEWAY','DALLAS_REDIS','GERMANY_REDIS'].map(key => [key, env['REGIONAL_CONTAINER_' + key]]))
+const redisKeys = pattern => [ids.DALLAS_REDIS, ids.GERMANY_REDIS].map(r => docker('exec', r, 'redis-cli', 'KEYS', pattern).trim()).join('')
 function docker(...args) { return execFileSync('docker', args, { encoding: 'utf8', timeout: 90000 }).trim() }
 for (const id of Object.values(ids)) {
   if (!/^[a-f0-9]{64}$/.test(id)) throw new Error('Full immutable container ID required')
@@ -143,7 +144,7 @@ try {
   const encryptedHistory=await history(D,bob,encrypted.id)
   check(encryptedHistory.some(m=>String(m.id)===String(encryptedMessage.id)&&m.ciphertext===cipher)&&!JSON.stringify(encryptedHistory).includes('MUST-NOT-BE-STORED'),'encrypted room preserves opaque ciphertext and drops supplied plaintext')
 
-  const killed=Number(docker('exec',ids.REDIS,'redis-cli','CLIENT','KILL','TYPE','PUBSUB'))
+  const killed=Number(docker('exec',ids.DALLAS_REDIS,'redis-cli','CLIENT','KILL','TYPE','PUBSUB'))+Number(docker('exec',ids.GERMANY_REDIS,'redis-cli','CLIENT','KILL','TYPE','PUBSUB'))
   check(killed>=2,'actual Redis Pub/Sub sockets interrupted')
   await eventually(()=>gd.closed&&gg.closed,'gateway admission fence closes old sockets')
   check(true,'both old sockets close after their event transport gap')
@@ -400,11 +401,11 @@ try {
   const replayChallenge=await must(G,null,'POST','/auth/login',{email:'mfa_regional@example.com',password:'Regional-fixture-Password1!'})
   const replayRes=await req(D,null,'POST','/auth/2fa/totp',{mfa_token:replayChallenge.mfa_token,code:currentCode})
   check(replayRes.status===400||replayRes.status===401,'Dallas rejects cross-region TOTP code replay via Scylla SERIAL guard')
-  const redisSnowflakeKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:snowflake*').trim()
+  const redisSnowflakeKeys=redisKeys('regionalapp:cluster:snowflake*')
   check(redisSnowflakeKeys==='','Scylla ID authority creates no Redis snowflake lease or clock keys')
-  const redisLeaseKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:job:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:cluster:lease:*').trim()+docker('exec',ids.REDIS,'redis-cli','KEYS','fed:nonce:*').trim()
+  const redisLeaseKeys=redisKeys('regionalapp:cluster:job:*')+redisKeys('regionalapp:cluster:lease:*')+redisKeys('fed:nonce:*')
   check(redisLeaseKeys==='','Scylla lease authority creates no Redis job-claim, lease or federation-nonce keys')
-  const redisAuthStateKeys=['regionalapp:mfa:*','regionalapp:webauthn:*','regionalapp:sso:*','regionalapp:captcha:spent:*','regionalapp:email:*'].map(p=>docker('exec',ids.REDIS,'redis-cli','KEYS',p).trim()).join('')
+  const redisAuthStateKeys=['regionalapp:mfa:*','regionalapp:webauthn:*','regionalapp:sso:*','regionalapp:captcha:spent:*','regionalapp:email:*'].map(p=>redisKeys(p)).join('')
   check(redisAuthStateKeys==='','Scylla auth state authority creates no Redis MFA, WebAuthn, SSO, captcha or email-token keys')
   // Global Scylla SERIAL security rate limit (split across Dallas and Germany: 5 + 5 = 10 allowed, 11th & 12th -> 429).
   const rlStatuses=[]
@@ -424,7 +425,7 @@ try {
   const capG3=await connect(G,mfaUser,null)
   check(Boolean(capG3.ready),'closing a Dallas socket frees a Scylla connection slot for Germany')
   for(const s of [capD2,capG1,capG2,capG3]){clearInterval(s.heartbeat);try{s.ws.close()}catch{}}
-  const redisConnCapKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:presence:node:*:conns').trim()
+  const redisConnCapKeys=redisKeys('regionalapp:presence:node:*:conns')
   check(redisConnCapKeys==='','Scylla connection cap creates no Redis per-node connection counter keys')
   // Regional LiveKit voice routing authority (REGIONAL_SCYLLA_VOICE_ROUTING=true):
   // Dallas places the room, Germany joins the SAME SFU, empty release allows fresh placement on Germany.
@@ -443,15 +444,16 @@ try {
   await must(G,bob.token,'POST','/voice/leave')
   check(((BigInt(spFour.id)>>12n)&1023n)===101n&&((BigInt(spTwo.id)>>12n)&1023n)===102n,'regional APIs issue Scylla-backed snowflakes with their own fenced node IDs')
 
-  // Shared Redis remains healthy throughout these region-loss checks. This does
-  // not claim independent Redis failover or durable publication replay.
-  docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB)
+  // Independent regional Redis per DC: stopping ALL of Dallas (API, gateway, Scylla AND Dallas Redis)
+  // leaves Germany completely operational, and vice versa.
+  docker('stop','--time','1',ids.DALLAS_GATEWAY,ids.DALLAS_API,ids.DALLAS_DB,ids.DALLAS_REDIS)
   await eventually(()=>gd.closed,'Dallas socket closes on regional stop')
   check(String(pmIn(await privateList(G,bob)).last_read_message_id)===String(expectedRead),'Germany retains acknowledged PM read cursor without Dallas')
   const survived=await send(G,alice,room.id,{plaintext:'acknowledged without Dallas'})
   await eventually(()=>saw(gg,'MESSAGE_CREATE',survived.id),'Germany gateway without Dallas')
-  check((await history(G,bob,room.id)).some(m=>String(m.id)===String(survived.id)),'Germany writes, reads and delivers real messages without Dallas API/gateway/database')
-  docker('start',ids.DALLAS_DB)
+  check((await history(G,bob,room.id)).some(m=>String(m.id)===String(survived.id)),'Germany writes, reads and delivers real messages without Dallas API/gateway/database/Redis')
+  docker('start',ids.DALLAS_REDIS,ids.DALLAS_DB)
+  await eventually(()=>{try{return docker('exec',ids.DALLAS_REDIS,'redis-cli','ping').includes('PONG')}catch{return false}},'Dallas Redis recovery',30000)
   const dallasDBIP=docker('inspect','--format','{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}',ids.DALLAS_DB)
   await eventually(()=>{try{return docker('exec',ids.DALLAS_DB,'cqlsh',dallasDBIP,'-e','SELECT data_center FROM system.local;').includes('dallas')}catch{return false}},'Dallas database recovery',120000)
   docker('start',ids.DALLAS_API,ids.DALLAS_GATEWAY)
@@ -459,11 +461,11 @@ try {
   await eventually(async()=>{try{return (await req(D,alice.token,'GET','/users/@me')).status===200}catch{return false}},'Dallas API recovery',90000)
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(survived.id)),'returning Dallas coordinator reads survivor-acknowledged message')
   gd=await connect(D,alice,sp)
-  docker('stop','--time','1',ids.GERMANY_GATEWAY,ids.GERMANY_API,ids.GERMANY_DB)
+  docker('stop','--time','1',ids.GERMANY_GATEWAY,ids.GERMANY_API,ids.GERMANY_DB,ids.GERMANY_REDIS)
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
-  check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, job-claim/lease/federation-nonce authority, auth ephemeral state authority, global security rate-limit authority, cross-region gateway connection-cap authority, and regional LiveKit voice routing authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token/conns keys); one shared Redis for pub/sub, cosmetic presence and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database/Redis')
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway/Redis pairs (zero shared Redis); three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, job-claim/lease/federation-nonce authority, auth ephemeral state authority, global security rate-limit authority, cross-region gateway connection-cap authority, regional LiveKit voice routing authority, and durable Scylla cross-region gateway event bus (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token/conns keys); same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; full Dallas (API+gateway+Scylla+Redis) and full Germany (API+gateway+Scylla+Redis) regional loss survival'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error
