@@ -785,3 +785,43 @@ See [recorded evidence](evidence/2026-12-20-scylla-auth-state.json).
 Mixed Redis and Scylla auth-state authorities must not run simultaneously across replicas
 of the same instance. Remaining Redis authorities (gateway pub/sub, presence/rate limits/connection
 caps, voice routing) and infrastructure gates remain open. Production is unchanged.
+
+
+## Durable Scylla SERIAL security rate limits & gateway connection caps verified
+
+Equinox `9a58002211c8133124f40cd90181b3dc233ff344` separates cosmetic presence/activity
+(which remains regional in Redis with bounded staleness) from globally enforced security
+rate limits and cross-region per-account gateway connection caps (`REGIONAL_SCYLLA_LIMITS=true`,
+defaulting `false`), with additive migration `073_gateway_connections.cql`
+(`gateway_user_connections` table with partition-level `version bigint static` SERIAL fencing):
+
+- **Global security rate limits (`securityLimiter` / `ScyllaRateLimiter`):** Enforces
+  atomic Scylla SERIAL fixed-window budgets across all regions on auth, 2FA/MFA, email
+  requests, SSO, OAuth token, invite check, and report endpoints (reusing
+  `auth_ephemeral_state` from migration `072`), returning `429` with `Retry-After` once
+  spent and failing closed (`503`) if Scylla is unavailable.
+- **Cross-region gateway connection caps (`ScyllaConnCap`):** Enforces
+  `STARGATE_MAX_CONNS_PER_USER` (default `25`) across all regional gateways using
+  partition-level static-version SERIAL CAS so simultaneous opens on Dallas and Germany
+  cannot exceed the cap. Live sockets renew `lease_expires_at` on the 10s heartbeat loop
+  (`IF conn_count > 0`) without clobbering concurrent `Acquire`/`Release` counts, crashed
+  gateways' slots auto-expire after `nodeTTL` (30s), and Scylla errors fail closed.
+
+The [expanded 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50852960850)
+passed **117 regional assertions**, applied **71 migrations** cleanly (including `073`),
+and passed all **13 live Scylla cluster tests** (including
+`TestLiveScyllaRateLimiterConcurrentAndWindowReset`,
+`TestLiveScyllaConnCapCrossNodeConcurrentAndExpiry`, and all 4 `TestLiveScyllaAuthState*`
+tests) against the 3-DC Scylla fixture. Splitting 10 invite-check requests across Dallas
+and Germany hit `429` on both regions on the 11th/12th requests; opening 2 Dallas + 2
+Germany sockets under `STARGATE_MAX_CONNS_PER_USER=4` refused the 5th socket, closing a
+Dallas socket freed a slot for Germany, and zero Redis `presence:node:*:conns` keys were
+created. [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50852820163),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50852820152), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50852964053) passed.
+See [recorded evidence](evidence/2026-12-21-scylla-limits-and-conncap.json).
+
+Mixed Redis and Scylla limit/connection-cap authorities must not run simultaneously across
+replicas of the same instance. Remaining regional gates (gateway pub/sub durable transport,
+regional LiveKit voice routing, Nebula object replication, independent-host WAN latency,
+and rollout) remain open. Production is unchanged.

@@ -691,3 +691,19 @@ ceremonies, and email verification/reset tokens run on global Scylla SERIAL CAS 
 Redis auth-state keys, verified across Dallas and Germany. See
 [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-auth-ephemeral-state-verified)
 and [evidence](evidence/2026-12-20-scylla-auth-state.json). Production is unchanged.
+
+
+## Durable Scylla SERIAL security rate limits & gateway connection caps verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50852960850)
+passed **117 regional assertions**, applied **71 migrations** (including additive
+`073_gateway_connections.cql`), and passed all **13 live Scylla cluster tests** on equinox
+`9a58002211c8133124f40cd90181b3dc233ff344`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50852820163),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50852820152), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50852964053). Under
+`REGIONAL_SCYLLA_LIMITS=true` (off by default), security-critical API rate limits and
+cross-region gateway per-account connection caps run on global Scylla SERIAL CAS (failing
+closed on Scylla errors, with zero Redis per-node connection counter keys), while cosmetic
+presence/activity remains regional in Redis. See
+[the contract and limits](APP_RECOVERY.md#durable-scylla-serial-security-rate-limits--gateway-connection-caps-verified)
+and [evidence](evidence/2026-12-21-scylla-limits-and-conncap.json). Production is unchanged.
