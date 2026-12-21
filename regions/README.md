@@ -723,3 +723,14 @@ Germany share one LiveKit SFU without split-brain, with generation-fenced failov
 empty-room release. See
 [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-regional-voice-routing-verified)
 and [evidence](evidence/2026-12-21-scylla-voice-routing.json). Production is unchanged.
+
+
+## Nebula quorum-replicated multi-region S3 backend verified
+
+[Nebula CI](https://github.com/StrafeChat/nebula/actions/runs/50861378822) passed on
+`regional-replicated-storage` (`2bc49b2b931217d2dce55aca7430264c10aa3723`). Opt-in
+`STORAGE_BACKEND=s3_replicated` (`S3_REPLICAS_JSON`, `S3_WRITE_QUORUM`, `S3_LOCAL_REPLICA`)
+provides majority-quorum multi-region S3 writes with sub-quorum rollback, local-first read
+failover distinguishing outages from `404`, and fail-closed quorum deletion. See
+[the contract and limits](APP_RECOVERY.md#nebula-quorum-replicated-multi-region-s3-backend-verified)
+and [evidence](evidence/2026-12-21-nebula-replicated-s3.json). Production is unchanged.

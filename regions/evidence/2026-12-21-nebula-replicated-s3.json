@@ -1,0 +1,24 @@
+{
+  "date": "2026-12-21",
+  "nebula_branch": "regional-replicated-storage",
+  "nebula_source_commit": "2bc49b2b931217d2dce55aca7430264c10aa3723",
+  "nebula_ci": "https://github.com/StrafeChat/nebula/actions/runs/50861378822",
+  "production_changed": false,
+  "storage_contract": {
+    "opt_in_backend": "STORAGE_BACKEND=s3_replicated (defaults remain fs and single-bucket s3)",
+    "configuration": "S3_REPLICAS_JSON (>=2 named S3-compatible replicas), S3_WRITE_QUORUM (defaults to strict majority len/2 + 1), S3_LOCAL_REPLICA (preferred local read replica)",
+    "write_quorum_and_rollback": "Put fans out concurrently to all replicas and requires >= S3_WRITE_QUORUM acknowledgements; sub-quorum puts fail closed (ErrInsufficientReplicas) and best-effort delete any partial writes on surviving replicas",
+    "read_failover": "Stat and Open prefer S3_LOCAL_REPLICA, fail over across healthy replicas on transient errors or misses, and distinguish true ErrNotFound (quorum agreement) from majority outages (ErrInsufficientReplicas)",
+    "delete_semantics": "Delete fans out concurrently to all replicas and fails closed unless >= S3_WRITE_QUORUM replicas confirm deletion or absence, preventing silent partial-delete resurrection; returns ErrNotFound only when replicas agree absent",
+    "startup_probe": "NewReplicatedS3 verifies HeadBucket across replicas and starts only if >= S3_WRITE_QUORUM replicas are reachable"
+  },
+  "validation": [
+    "Local go test -race ./..., go vet ./..., and go build ./cmd/... passed in StrafeChat/nebula.",
+    "Nebula CI (50861378822) passed: go test -race ./..., go vet ./..., go build ./cmd/..., and govulncheck.",
+    "Fault-injection tests (TestReplicatedThreeWayQuorumFailoverAndRollback, TestReplicatedConcurrentAccess, TestLoadS3ReplicatedConfig, TestLoadS3ReplicatedRejectsSingleReplica) verified 3-replica quorum put, local read preference, byte-range reads, single-replica outage failover, majority-outage fail-closed rollback, outage-vs-404 distinction, quorum delete, and key-traversal rejection."
+  ],
+  "limits": [
+    "No production Nebula storage backend, bucket, or host changed; STORAGE_BACKEND defaults to fs.",
+    "Anti-entropy repair/backfill of objects written while a minority replica was temporarily down and real cross-region S3/MinIO WAN latency + backup/restore drills remain operational rollout gates."
+  ]
+}

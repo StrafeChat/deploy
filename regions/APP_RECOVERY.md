@@ -865,3 +865,32 @@ Real mixed-region WebRTC/LiveKit media calls still require independent-host WAN 
 Remaining regional gates (Nebula replicated S3 object storage, mobile/desktop web submodule
 pins, gateway durable transport, independent-host WAN latency, and rollout) remain open.
 Production is unchanged.
+
+
+## Nebula quorum-replicated multi-region S3 backend verified
+
+Nebula `2bc49b2b931217d2dce55aca7430264c10aa3723` (`regional-replicated-storage`) adds an
+opt-in quorum-replicated multi-region S3 object store (`STORAGE_BACKEND=s3_replicated`,
+configured via `S3_REPLICAS_JSON`, `S3_WRITE_QUORUM`, and `S3_LOCAL_REPLICA`; existing `fs`
+and single-bucket `s3` backends remain unchanged):
+
+- **Quorum writes with rollback:** `Put` writes concurrently to all configured S3 replicas
+  and requires at least `S3_WRITE_QUORUM` (default strict majority `n/2 + 1`)
+  acknowledgements. Sub-quorum puts fail closed (`ErrInsufficientReplicas`) and best-effort
+  roll back partial writes on the minority that succeeded.
+- **Local-first read failover:** `Stat` and `Open` (including byte-range reads) read from
+  `S3_LOCAL_REPLICA` first, fail over across healthy replicas during single-region outages,
+  and distinguish quorum-confirmed `ErrNotFound` from majority outages
+  (`ErrInsufficientReplicas`).
+- **Fail-closed quorum deletion:** `Delete` fans out concurrently to all replicas and
+  fails closed unless at least `S3_WRITE_QUORUM` replicas confirm deletion/absence,
+  preventing silent partial-delete resurrection.
+
+[Nebula CI](https://github.com/StrafeChat/nebula/actions/runs/50861378822) passed
+(`go test -race ./...`, `go vet ./...`, `go build ./cmd/...`, and `govulncheck`), including
+3-replica fault-injection tests for single-replica failover, majority-outage rollback,
+outage-vs-404 distinction, quorum deletion, concurrent access, and config validation.
+See [recorded evidence](evidence/2026-12-21-nebula-replicated-s3.json).
+
+Offline-replica anti-entropy backfill, live multi-region S3/MinIO WAN latency, and
+backup/restore drills remain operational rollout gates. Production is unchanged.
