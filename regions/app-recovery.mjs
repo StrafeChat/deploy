@@ -426,6 +426,21 @@ try {
   for(const s of [capD2,capG1,capG2,capG3]){clearInterval(s.heartbeat);try{s.ws.close()}catch{}}
   const redisConnCapKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:presence:node:*:conns').trim()
   check(redisConnCapKeys==='','Scylla connection cap creates no Redis per-node connection counter keys')
+  // Regional LiveKit voice routing authority (REGIONAL_SCYLLA_VOICE_ROUTING=true):
+  // Dallas places the room, Germany joins the SAME SFU, empty release allows fresh placement on Germany.
+  const voiceRoom=await must(D,alice.token,'POST',`/spaces/${sp}/rooms`,{name:'regional-voice',type:4})
+  const vjDallas=await must(D,alice.token,'POST',`/rooms/${voiceRoom.id}/voice/join`,{})
+  check(vjDallas.url==='ws://dallas-lk.regional.test'&&typeof vjDallas.token==='string'&&vjDallas.token.length>20,'Dallas voice join places room on Dallas LiveKit via Scylla SERIAL router')
+  const vjGermanyShared=await must(G,bob.token,'POST',`/rooms/${voiceRoom.id}/voice/join`,{})
+  check(vjGermanyShared.url==='ws://dallas-lk.regional.test'&&typeof vjGermanyShared.token==='string'&&vjGermanyShared.token.length>20,'Germany voice join shares Dallas LiveKit placement without split-brain')
+  await must(D,alice.token,'POST','/voice/leave')
+  await must(G,bob.token,'POST','/voice/leave')
+  const vjGermanyFresh=await must(G,bob.token,'POST',`/rooms/${voiceRoom.id}/voice/join`,{})
+  check(vjGermanyFresh.url==='ws://germany-lk.regional.test','after empty release, Germany voice join places room freshly on Germany LiveKit')
+  const vjDallasShared=await must(D,alice.token,'POST',`/rooms/${voiceRoom.id}/voice/join`,{})
+  check(vjDallasShared.url==='ws://germany-lk.regional.test','Dallas voice join shares Germany LiveKit placement')
+  await must(D,alice.token,'POST','/voice/leave')
+  await must(G,bob.token,'POST','/voice/leave')
   check(((BigInt(spFour.id)>>12n)&1023n)===101n&&((BigInt(spTwo.id)>>12n)&1023n)===102n,'regional APIs issue Scylla-backed snowflakes with their own fenced node IDs')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
@@ -448,7 +463,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, job-claim/lease/federation-nonce authority, auth ephemeral state authority, global security rate-limit authority, and cross-region gateway connection-cap authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token/conns keys); one shared Redis for pub/sub, cosmetic presence and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, job-claim/lease/federation-nonce authority, auth ephemeral state authority, global security rate-limit authority, cross-region gateway connection-cap authority, and regional LiveKit voice routing authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token/conns keys); one shared Redis for pub/sub, cosmetic presence and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error
