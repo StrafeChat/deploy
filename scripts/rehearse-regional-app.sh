@@ -120,8 +120,8 @@ start_app() {
     -e FEDERATION_ALLOW_INSECURE=true -e FEDERATION_SIGNING_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
     -e CAPTCHA=false -e INVITE_ONLY=false -e EMAIL_VERIFICATION=false -e EMAIL_BLOCK_DISPOSABLE=false \
     -e PM_POLICY=open -e TOTP_ENCRYPTION_KEY="$(printf '%064d' 0)" \
-    -e SCYLLA_HOSTS="$(ip "$name-$dc")" -e SCYLLA_LOCAL_DC="$dc" -e SCYLLA_KEYSPACE=regional_app_fixture \
-    -e REDIS_ADDR="$(ip "$name-$dc-redis"):6379" -e REDIS_CACHE_PREFIX=regionalapp: \
+    -e SCYLLA_HOSTS="$name-$dc" -e SCYLLA_LOCAL_DC="$dc" -e SCYLLA_KEYSPACE=regional_app_fixture \
+    -e REDIS_ADDR="$name-$dc-redis:6379" -e REDIS_CACHE_PREFIX=regionalapp: \
     -e SNOWFLAKE_NODE_ID="$node_id" -e STARGATE_REGION="$dc" -e STARGATE_RECHECK_ROOMS=true \
     -e STARGATE_ALLOWED_ORIGINS=http://regional.test -e PORT=4000 -e STARGATE_PORT=4001 "$image" >/dev/null
 }
