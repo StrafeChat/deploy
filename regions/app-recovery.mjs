@@ -76,19 +76,22 @@ async function connect(region,user,space) {
   const g = { ws, events:[], closed:false }
   sockets.push(g)
   g.ready = await new Promise((resolve,reject) => {
-    const timeout = setTimeout(()=>reject(new Error('Gateway READY timeout')),20000)
+    let settled = false
+    const timeout = setTimeout(()=>{settled=true;reject(new Error('Gateway READY timeout'))},20000)
     ws.onmessage = event => {
       const p = parse(String(event.data))
-      if (p.op===4) { clearTimeout(timeout); resolve(p.d) }
+      if (p.op===4) { settled=true; clearTimeout(timeout); resolve(p.d) }
       if (p.op===3) g.events.push({type:p.d?.t||p.d?.type, data:p.d?.d??p.d?.data??p.d})
     }
-    ws.onerror = () => { clearTimeout(timeout); reject(new Error('Fixture gateway error')) }
-    ws.onclose = () => { g.closed=true; clearInterval(g.heartbeat) }
+    ws.onerror = () => { if (!settled) { settled=true; clearTimeout(timeout); reject(new Error('Fixture gateway error')) } }
+    ws.onclose = () => { g.closed=true; clearInterval(g.heartbeat); if (!settled) { settled=true; clearTimeout(timeout); reject(new Error('Fixture gateway closed')) } }
   })
   g.heartbeat=setInterval(()=>{if (!g.closed) ws.send(JSON.stringify({op:0}))},10000)
   g.subscribe = id => ws.send(JSON.stringify({op:1,d:{space_id:String(id)}}))
-  g.subscribe(space)
-  for (const room of g.ready.space_rooms?.[space]||[]) g.subscribe(room.id)
+  if (space) {
+    g.subscribe(space)
+    for (const room of g.ready.space_rooms?.[space]||[]) g.subscribe(room.id)
+  }
   await sleep(300)
   return g
 }
@@ -403,6 +406,26 @@ try {
   check(redisLeaseKeys==='','Scylla lease authority creates no Redis job-claim, lease or federation-nonce keys')
   const redisAuthStateKeys=['regionalapp:mfa:*','regionalapp:webauthn:*','regionalapp:sso:*','regionalapp:captcha:spent:*','regionalapp:email:*'].map(p=>docker('exec',ids.REDIS,'redis-cli','KEYS',p).trim()).join('')
   check(redisAuthStateKeys==='','Scylla auth state authority creates no Redis MFA, WebAuthn, SSO, captcha or email-token keys')
+  // Global Scylla SERIAL security rate limit (split across Dallas and Germany: 5 + 5 = 10 allowed, 11th & 12th -> 429).
+  const rlStatuses=[]
+  for(let i=0;i<5;i++){rlStatuses.push((await req(D,null,'GET','/instance/invites/doesnotexist/check')).status);rlStatuses.push((await req(G,null,'GET','/instance/invites/doesnotexist/check')).status)}
+  check(rlStatuses.every(st=>st!==429),'global security rate limiter admits 10 requests split across Dallas and Germany')
+  const rlOverD=await req(D,null,'GET','/instance/invites/doesnotexist/check')
+  const rlOverG=await req(G,null,'GET','/instance/invites/doesnotexist/check')
+  check(rlOverD.status===429&&rlOverG.status===429,'global security rate limiter enforces 429 across both Dallas and Germany once budget is spent')
+  // Cross-region gateway connection cap (STARGATE_MAX_CONNS_PER_USER=4): 2 Dallas + 2 Germany admitted, 5th refused, release frees slot.
+  const capD1=await connect(D,mfaUser,null), capD2=await connect(D,mfaUser,null), capG1=await connect(G,mfaUser,null), capG2=await connect(G,mfaUser,null)
+  let overCapRejected=false
+  try{const extra=await connect(G,mfaUser,null);extra.ws.close()}catch{overCapRejected=true}
+  check(overCapRejected,'cross-region gateway connection cap refuses 5th socket when 2 Dallas + 2 Germany sockets are active')
+  capD1.ws.close()
+  await eventually(()=>capD1.closed,'Dallas socket close releases Scylla connection slot')
+  await sleep(300)
+  const capG3=await connect(G,mfaUser,null)
+  check(Boolean(capG3.ready),'closing a Dallas socket frees a Scylla connection slot for Germany')
+  for(const s of [capD2,capG1,capG2,capG3]){clearInterval(s.heartbeat);try{s.ws.close()}catch{}}
+  const redisConnCapKeys=docker('exec',ids.REDIS,'redis-cli','KEYS','regionalapp:presence:node:*:conns').trim()
+  check(redisConnCapKeys==='','Scylla connection cap creates no Redis per-node connection counter keys')
   check(((BigInt(spFour.id)>>12n)&1023n)===101n&&((BigInt(spTwo.id)>>12n)&1023n)===102n,'regional APIs issue Scylla-backed snowflakes with their own fenced node IDs')
 
   // Shared Redis remains healthy throughout these region-loss checks. This does
@@ -425,7 +448,7 @@ try {
   const reverse=await send(D,alice,room.id,{plaintext:'acknowledged without Germany'})
   await eventually(()=>saw(gd,'MESSAGE_CREATE',reverse.id),'Dallas gateway without Germany')
   check((await history(D,alice,room.id)).some(m=>String(m.id)===String(reverse.id)),'Dallas writes, reads and delivers real messages without Germany API/gateway/database')
-  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, Scylla SERIAL job-claim/lease/federation-nonce authority, and Scylla SERIAL auth ephemeral state authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token keys); one shared Redis for pub/sub and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
+  outcome={result:'PASS',checks,production_changed:false,scope:'one instance; two regional API/gateway pairs; three Scylla DCs; global QUORUM/SERIAL; Scylla SERIAL snowflake ID authority, job-claim/lease/federation-nonce authority, auth ephemeral state authority, global security rate-limit authority, and cross-region gateway connection-cap authority (zero Redis ID/lease/nonce/MFA/SSO/captcha/email-token/conns keys); one shared Redis for pub/sub, cosmetic presence and caches; same-row message markers, revision-checked local space and private room previews with personal-state preservation, monotonic private and space read cursors with atomic caught-up mention baselines, AckAll and rejoin baseline seeding, exact pending read-publication recovery, exact normal completion and finite paged sweeps without room ids; real API SIGKILL after create/edit/delete/ack commits; canonical history catch-up, not durable event replay, counter-level mention delivery or full client crypto'}
 } catch(error) {
   outcome={result:'FAIL',checks,error:String(error.message),production_changed:false}
   throw error

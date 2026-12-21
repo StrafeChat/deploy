@@ -73,7 +73,7 @@ docker exec -e ENV_FILE=/dev/null -e FEDERATION=false -e TOTP_ENCRYPTION_KEY="$(
   /tmp/regional-migrate -hosts "$(ip "$third")" -keyspace regional_app_fixture -dir /tmp/regional-migrations > "$work/migrations.log" 2>&1
 MESSAGES_TEST_SCYLLA="$(ip "$third"):9042" "$work/messages-test" -test.run 'TestLiveGateway(Recovery|Sweep|Receipt|Preview)' -test.v > "$work/live-recovery.log" 2>&1
 ROOM_PREVIEW_TEST_SCYLLA="$(ip "$third"):9042" "$work/rooms-test" -test.run TestLiveRoomPreview -test.v > "$work/live-preview.log" 2>&1
-CLUSTER_TEST_SCYLLA="$(ip "$third"):9042" "$work/cluster-test" -test.run 'TestLiveScylla(Snowflake|Lease|JobClaim|FederationNonce|AuthState)' -test.v > "$work/live-cluster.log" 2>&1
+CLUSTER_TEST_SCYLLA="$(ip "$third"):9042" "$work/cluster-test" -test.run 'TestLiveScylla(Snowflake|Lease|JobClaim|FederationNonce|AuthState|RateLimiter|ConnCap)' -test.v > "$work/live-cluster.log" 2>&1
 cache="$name-redis";containers+=("$cache")
 volume=$(docker volume create --label strafe.regional-app="$name");volumes+=("$volume")
 docker run -d --name "$cache" --network "$network" --label strafe.regional-app="$name" \
@@ -91,7 +91,7 @@ start_app() {
   docker run -d --name "$node" --network "$network" --restart=no --user "$(id -u):$(id -g)" \
     --label strafe.regional-app="$name" --entrypoint "/tmp/$binary" -v "$work/$binary:/tmp/$binary:ro" \
     -v "$work/reconcile-reads:/tmp/reconcile-reads:ro" -v "$work/reconcile-messages:/tmp/reconcile-messages:ro" -v "$work/reconcile-room:/tmp/reconcile-room:ro" -v "$work/fault/$dc:/tmp/regionalfault" \
-    -e REGIONAL_MESSAGE_RECOVERY=true -e REGIONAL_ROOM_PREVIEW_RECOVERY=true -e REGIONAL_SCYLLA_ID_AUTHORITY=true -e REGIONAL_SCYLLA_LEASES=true -e REGIONAL_SCYLLA_AUTH_STATE=true -e REGIONAL_FAULT_DIR=/tmp/regionalfault \
+    -e REGIONAL_MESSAGE_RECOVERY=true -e REGIONAL_ROOM_PREVIEW_RECOVERY=true -e REGIONAL_SCYLLA_ID_AUTHORITY=true -e REGIONAL_SCYLLA_LEASES=true -e REGIONAL_SCYLLA_AUTH_STATE=true -e REGIONAL_SCYLLA_LIMITS=true -e STARGATE_MAX_CONNS_PER_USER=4 -e REGIONAL_FAULT_DIR=/tmp/regionalfault \
     -e ENV_FILE=/dev/null -e FEDERATION_DOMAIN=regional.test \
     -e FEDERATION_PUBLIC_URL=http://regional.test -e FEDERATION_GATEWAY_URL=ws://regional.test/events \
     -e FEDERATION_ALLOW_INSECURE=true -e FEDERATION_SIGNING_KEY=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
