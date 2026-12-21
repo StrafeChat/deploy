@@ -6,8 +6,13 @@ are required to run the isolated database rehearsal. See [the preceding audit](.
 
 ## Target and consistency rule
 
-Dallas and Germany run API, gateway and media capacity for the same instance and public
-origin. Accounts, rooms, federation signing identity and E2EE identity remain unchanged.
+**St. Louis, Missouri** (existing primary US host; earlier container rehearsals below used
+`dallas` as a synthetic logical DC label) and **Germany** run API, gateway and media
+capacity for the same instance and public origin, backed by a three-DC Scylla cluster
+(`stlouis`, `germany`, and a third full data replica). See
+[MULTI_REGION_RUNBOOK.md](MULTI_REGION_RUNBOOK.md) and
+[`.env.regional.example`](.env.regional.example) for the operator cutover guide.
+Accounts, rooms, federation signing identity and E2EE identity remain unchanged.
 The target can continue serving acknowledged data after losing either region; it must
 refuse operations when it cannot establish authority rather than accept split-brain writes.
 
@@ -727,11 +732,12 @@ and [evidence](evidence/2026-12-21-scylla-voice-routing.json). Production is unc
 
 ## Nebula quorum-replicated multi-region S3 backend verified
 
-[Nebula CI](https://github.com/StrafeChat/nebula/actions/runs/50861378822) passed on
-`regional-replicated-storage` (`2bc49b2b931217d2dce55aca7430264c10aa3723`). Opt-in
+[Nebula CI](https://github.com/StrafeChat/nebula/actions/runs/50876184893) passed on
+`regional-replicated-storage` (`cb90f43b6916266afcd0705f9a4953f16a81b4ed`). Opt-in
 `STORAGE_BACKEND=s3_replicated` (`S3_REPLICAS_JSON`, `S3_WRITE_QUORUM`, `S3_LOCAL_REPLICA`)
 provides majority-quorum multi-region S3 writes with sub-quorum rollback, local-first read
-failover distinguishing outages from `404`, and fail-closed quorum deletion. See
+failover distinguishing outages from `404`, fail-closed quorum deletion, background
+quorum-verified read-repair, and zombie-safe anti-entropy backfill via `cmd/nebula-sync`. See
 [the contract and limits](APP_RECOVERY.md#nebula-quorum-replicated-multi-region-s3-backend-verified)
 and [evidence](evidence/2026-12-21-nebula-replicated-s3.json). Production is unchanged.
 

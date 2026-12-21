@@ -1,8 +1,8 @@
 {
   "date": "2026-12-21",
   "nebula_branch": "regional-replicated-storage",
-  "nebula_source_commit": "2bc49b2b931217d2dce55aca7430264c10aa3723",
-  "nebula_ci": "https://github.com/StrafeChat/nebula/actions/runs/50861378822",
+  "nebula_source_commit": "cb90f43b6916266afcd0705f9a4953f16a81b4ed",
+  "nebula_ci": "https://github.com/StrafeChat/nebula/actions/runs/50876184893",
   "production_changed": false,
   "storage_contract": {
     "opt_in_backend": "STORAGE_BACKEND=s3_replicated (defaults remain fs and single-bucket s3)",
@@ -10,12 +10,13 @@
     "write_quorum_and_rollback": "Put fans out concurrently to all replicas and requires >= S3_WRITE_QUORUM acknowledgements; sub-quorum puts fail closed (ErrInsufficientReplicas) and best-effort delete any partial writes on surviving replicas",
     "read_failover": "Stat and Open prefer S3_LOCAL_REPLICA, fail over across healthy replicas on transient errors or misses, and distinguish true ErrNotFound (quorum agreement) from majority outages (ErrInsufficientReplicas)",
     "delete_semantics": "Delete fans out concurrently to all replicas and fails closed unless >= S3_WRITE_QUORUM replicas confirm deletion or absence, preventing silent partial-delete resurrection; returns ErrNotFound only when replicas agree absent",
-    "startup_probe": "NewReplicatedS3 verifies HeadBucket across replicas and starts only if >= S3_WRITE_QUORUM replicas are reachable"
+    "startup_probe": "NewReplicatedS3 verifies HeadBucket across replicas and starts only if >= S3_WRITE_QUORUM replicas are reachable",
+    "read_repair_and_anti_entropy": "Open triggers bounded async read-repair only after confirming >= S3_WRITE_QUORUM presence; Replicated.Repair + cmd/nebula-sync enumerate via S3 ListObjectsV2, backfill quorum-present keys onto lagging replicas without resurrecting quorum-deleted zombies, and optionally prune minority orphans once all replicas are reachable"
   },
   "validation": [
     "Local go test -race ./..., go vet ./..., and go build ./cmd/... passed in StrafeChat/nebula.",
-    "Nebula CI (50861378822) passed: go test -race ./..., go vet ./..., go build ./cmd/..., and govulncheck.",
-    "Fault-injection tests (TestReplicatedThreeWayQuorumFailoverAndRollback, TestReplicatedConcurrentAccess, TestLoadS3ReplicatedConfig, TestLoadS3ReplicatedRejectsSingleReplica) verified 3-replica quorum put, local read preference, byte-range reads, single-replica outage failover, majority-outage fail-closed rollback, outage-vs-404 distinction, quorum delete, and key-traversal rejection."
+    "Nebula CI (50876184893) passed: go test -race ./..., go vet ./..., go build ./cmd/... (including cmd/nebula-sync), and govulncheck.",
+    "Fault-injection tests (TestReplicatedThreeWayQuorumFailoverAndRollback, TestReplicatedConcurrentAccess, TestReplicatedAntiEntropyRepairAndZombieSafety, TestLoadS3ReplicatedConfig, TestLoadS3ReplicatedRejectsSingleReplica) verified 3-replica quorum put, local read preference, byte-range reads, single-replica outage failover, majority-outage fail-closed rollback, outage-vs-404 distinction, quorum delete, zombie-safe anti-entropy Repair, minority orphan pruning, background read-repair, and key-traversal rejection."
   ],
   "limits": [
     "No production Nebula storage backend, bucket, or host changed; STORAGE_BACKEND defaults to fs.",
