@@ -316,6 +316,10 @@ services:
       # Game details from IGDB (a Twitch application's credentials); empty shows names alone.
       IGDB_CLIENT_ID: ${IGDB_CLIENT_ID:-}
       IGDB_CLIENT_SECRET: ${IGDB_CLIENT_SECRET:-}
+      # Covers for songs that arrive without one, from MusicBrainz (the gateway asks).
+      MUSIC_ART_LOOKUP: ${MUSIC_ART_LOOKUP:-true}
+      MUSICBRAINZ_URL: ${MUSICBRAINZ_URL:-https://musicbrainz.org}
+      COVERART_URL: ${COVERART_URL:-https://coverartarchive.org}
       # Connections on profiles. Domain, fediverse and Bluesky need nothing; GitHub and
       # Discord only with the operator's own OAuth app (.env.example "Connections").
       CONNECTIONS_GITHUB_CLIENT_ID: ${CONNECTIONS_GITHUB_CLIENT_ID:-}
