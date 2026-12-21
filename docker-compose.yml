@@ -221,6 +221,7 @@ services:
       # Passkeys are bound to the exact origin they were created on, so this is where the
       # relying-party id comes from. Same origin the web client itself is served from.
       WEB_URL: https://${DOMAIN}
+      COMMUNITY_INVITE_URL: ${COMMUNITY_INVITE_URL:-}
       REDIS_ADDR: redis:6379
       REDIS_CACHE_ENABLED: "true"
       REDIS_CACHE_PREFIX: "equinox:"
