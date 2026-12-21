@@ -734,3 +734,21 @@ provides majority-quorum multi-region S3 writes with sub-quorum rollback, local-
 failover distinguishing outages from `404`, and fail-closed quorum deletion. See
 [the contract and limits](APP_RECOVERY.md#nebula-quorum-replicated-multi-region-s3-backend-verified)
 and [evidence](evidence/2026-12-21-nebula-replicated-s3.json). Production is unchanged.
+
+
+## Independent regional Redis & durable Scylla cross-region event bus verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50868724997)
+passed **121 regional assertions**, applied **73 migrations** (including additive
+`075_regional_event_bus.cql`), and passed all **16 live Scylla cluster tests** on equinox
+`5c0948a39f144f4536463278dbc93e3abbe58e95` with **two completely independent regional Redis
+instances** (`dallas-redis` and `germany-redis`, zero shared Redis), alongside
+[Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50865494149),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50865494173), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50868725741). Under
+`REGIONAL_SCYLLA_EVENT_BUS=true` (off by default), cross-region gateway events and
+invalidations flow through `regional_gateway_events` in Scylla with fail-closed gateway
+fencing, surviving full loss of Dallas (API + Gateway + Scylla + Dallas Redis) and full
+loss of Germany (API + Gateway + Scylla + Germany Redis). See
+[the contract and limits](APP_RECOVERY.md#independent-regional-redis--durable-scylla-cross-region-event-bus-verified)
+and [evidence](evidence/2026-12-21-independent-regional-redis-event-bus.json). Production is unchanged.

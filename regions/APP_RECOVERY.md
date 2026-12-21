@@ -894,3 +894,44 @@ See [recorded evidence](evidence/2026-12-21-nebula-replicated-s3.json).
 
 Offline-replica anti-entropy backfill, live multi-region S3/MinIO WAN latency, and
 backup/restore drills remain operational rollout gates. Production is unchanged.
+
+
+## Independent regional Redis & durable Scylla cross-region event bus verified
+
+Equinox `5c0948a39f144f4536463278dbc93e3abbe58e95` removes the final shared-Redis
+dependency from the regional application stack via an opt-in durable Scylla cross-region
+gateway event bus (`REGIONAL_SCYLLA_EVENT_BUS=true`, defaulting `false`) and additive
+migration `075_regional_event_bus.cql` (`regional_gateway_events` 1-minute time buckets
+with `TimeUUID` ordering and 300-second TTL):
+
+- **Unchanged caller interface:** `PublishToRoom`, `PublishToSpaceChannel`,
+  `PublishToUserIn`, `PublishToUsersIn`, `PublishToSpace`, `PublishToUser`, and
+  `PublishToUsers` publish to local regional Redis for sub-millisecond local delivery and
+  append to `regional_gateway_events` at `QUORUM`, failing closed on Redis or Scylla error
+  so recovery markers remain intact.
+- **Cross-region gateway tailing & fail-closed fencing:** Stargate gateways tail
+  `[curBucket-1, curBucket]` every 100 ms (handling minute boundaries and clock skew),
+  skip `origin_region == local region`, deliver remote-region events and
+  `roomStateInvalidate` controls through `Hub.handleRedisMessage`, and fence admissions +
+  close sockets (`fenceEventBus`) if Scylla polling fails continuously for 5 seconds.
+- **Zero shared Redis in 3-DC rehearsal:** Dallas (`dallas-redis`) and Germany
+  (`germany-redis`) run completely independent Redis instances. Stopping **all four**
+  Dallas containers (`DALLAS_GATEWAY`, `DALLAS_API`, `DALLAS_DB`, `DALLAS_REDIS`) leaves
+  Germany writing, reading, and delivering messages uninterrupted; after Dallas recovers,
+  stopping **all four** Germany containers (`GERMANY_GATEWAY`, `GERMANY_API`, `GERMANY_DB`,
+  `GERMANY_REDIS`) leaves Dallas uninterrupted.
+
+The [zero-shared-Redis 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50868724997)
+passed **121 regional assertions**, applied **73 migrations** cleanly (including `075`),
+and passed all **16 live Scylla cluster tests** (including
+`TestLiveScyllaEventBusPublishAndIncrementalPoll`). [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50865494149),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50865494173), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50868725741) passed.
+See [recorded evidence](evidence/2026-12-21-independent-regional-redis-event-bus.json).
+
+All seven application-level Redis-authority rows in [README.md](README.md) now have
+opt-in Scylla / replicated-S3 implementations verified in CI and 3-DC staging. Remaining
+launch gates are physical/infrastructure: independent-host WAN p95/p99 testing, real
+mixed-region LiveKit E2EE media calls, Nebula S3 anti-entropy/backup drills, physical iOS
+APNs verification, origin protection/Cloudflare health checks, and gradual cutover.
+Production is unchanged.
