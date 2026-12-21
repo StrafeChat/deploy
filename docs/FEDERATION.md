@@ -249,6 +249,18 @@ entries, like the gateway's own per-connection ones, into the snapshot file on t
 instance's disk, where each stays until a later snapshot is taken without it; nothing else
 writes them down.
 
+The song someone is listening to travels beside the game, in its own field so an instance that
+reads `activities[0]` as "Playing" never shows a song as a game: `listening`,
+`{type: "listening", name, artist?, album?, player?, started_at?, ends_at?}`, under the same
+rules - present only while the user reads online, relayed only by `POST /users/presence`,
+cleaned the same way (artist and album at most 128 code points, player 32; an optional field
+that does not pass is dropped, and an end more than 12 hours after the start is dropped), kept
+in Redis only under its own key (`<REDIS_CACHE_PREFIX>presence:activity:fedl:<id>`) with the
+same 12-hour life, and cleared by a relay without it. The cover art is never relayed: a home
+shows its own users the cover through its own image proxy, and a peer gets the song without
+it, so no instance makes another fetch an address one of its users chose. Songs are never kept
+in recent activity.
+
 ### Reactions across instances
 
 Reactions on messages in federated PMs and groups are relayed (`POST /rooms/reactions`,
@@ -803,6 +815,9 @@ only if that viewer is a friend or shares a space, the account turned recent act
 the viewer is the asking instance's own user. Nothing is copied or relayed; the asking instance
 keeps the answer five minutes and adds game details from its own IGDB lookup. With an older
 home the route is missing and the profile shows none; an older viewing instance never asks.
+
+A song (`listening` on a relayed presence) needs both sides: an older home never sends it, and
+an older receiver ignores the field, so its users see the game, or the status, and no song.
 
 For account deletion the two sides are the deleted account's home and every other instance:
 
