@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-21",
+  "gate": "physical-3dc-wan-scylla-benchmark",
+  "status": "passed",
+  "topology": {
+    "scylla_image": "scylladb/scylla:6.2.3@sha256:a9d904089abe9a4f8b5b893ebb5b5bf8b5a1bd0dc6658921cf05f89d3712289c",
+    "transport": "wireguard-wg0",
+    "replication": {
+      "class": "NetworkTopologyStrategy",
+      "datacenter1": 1,
+      "germany": 1,
+      "useast": 1,
+      "tablets_enabled": false
+    },
+    "nodes": [
+      { "region": "stlouis", "dc": "datacenter1", "wg_ip": "10.77.0.1" },
+      { "region": "germany", "dc": "germany", "wg_ip": "10.77.0.2" },
+      { "region": "useast", "dc": "useast", "wg_ip": "10.77.0.3" }
+    ],
+    "wg0_rtt_ms": {
+      "stlouis_to_useast": 21.8,
+      "germany_to_useast": 90.2,
+      "stlouis_to_germany": 106.7
+    }
+  },
+  "results": {
+    "stlouis_steady": {
+      "quorum_write": { "n": 40, "min_ms": 22.67, "p50_ms": 23.3, "p95_ms": 23.57, "p99_ms": 24.01, "max_ms": 24.01 },
+      "quorum_read": { "n": 40, "min_ms": 23.15, "p50_ms": 23.71, "p95_ms": 24.22, "p99_ms": 24.93, "max_ms": 24.93 },
+      "local_one_read": { "n": 40, "min_ms": 0.4, "p50_ms": 0.51, "p95_ms": 0.81, "p99_ms": 1.44, "max_ms": 1.44 },
+      "serial_lwt_cas": { "n": 25, "min_ms": 107.49, "p50_ms": 109.23, "p95_ms": 110.64, "p99_ms": 112.92, "max_ms": 112.92 }
+    },
+    "germany_steady": {
+      "quorum_write": { "n": 40, "min_ms": 90.72, "p50_ms": 91.13, "p95_ms": 91.7, "p99_ms": 95.2, "max_ms": 95.2 },
+      "quorum_read": { "n": 40, "min_ms": 91.68, "p50_ms": 108.65, "p95_ms": 109.57, "p99_ms": 110.02, "max_ms": 110.02 },
+      "local_one_read": { "n": 40, "min_ms": 0.2, "p50_ms": 0.31, "p95_ms": 0.55, "p99_ms": 1.4, "max_ms": 1.4 },
+      "serial_lwt_cas": { "n": 25, "min_ms": 310.04, "p50_ms": 312.44, "p95_ms": 315.21, "p99_ms": 315.25, "max_ms": 315.25 }
+    },
+    "stlouis_with_germany_down": {
+      "quorum_write": { "n": 15, "min_ms": 22.71, "p50_ms": 23.08, "p95_ms": 23.42, "p99_ms": 23.53, "max_ms": 23.53 },
+      "quorum_read": { "n": 15, "min_ms": 23.15, "p50_ms": 23.57, "p95_ms": 23.75, "p99_ms": 24.09, "max_ms": 24.09 },
+      "local_one_read": { "n": 15, "min_ms": 0.5, "p50_ms": 0.57, "p95_ms": 0.79, "p99_ms": 1.35, "max_ms": 1.35 },
+      "serial_lwt_cas": { "n": 10, "min_ms": 107.76, "p50_ms": 110.17, "p95_ms": 116.76, "p99_ms": 116.76, "max_ms": 116.76 }
+    },
+    "germany_with_stlouis_down": {
+      "quorum_write": { "n": 15, "min_ms": 90.96, "p50_ms": 91.34, "p95_ms": 91.7, "p99_ms": 100.59, "max_ms": 100.59 },
+      "quorum_read": { "n": 15, "min_ms": 91.28, "p50_ms": 91.91, "p95_ms": 93.59, "p99_ms": 94.45, "max_ms": 94.45 },
+      "local_one_read": { "n": 15, "min_ms": 0.24, "p50_ms": 0.32, "p95_ms": 0.96, "p99_ms": 1.54, "max_ms": 1.54 },
+      "serial_lwt_cas": { "n": 10, "min_ms": 313.43, "p50_ms": 314.4, "p95_ms": 608.1, "p99_ms": 608.1, "max_ms": 608.1 }
+    }
+  },
+  "notes": [
+    "Isolated disposable containers on ports 17000/17001/29042/29043/11000; live production Scylla was never touched.",
+    "Both failover scenarios (Germany stopped, St. Louis stopped) maintained full QUORUM read/write and SERIAL LWT availability via the 2/3 surviving quorum with US East.",
+    "All disposable containers and /tmp/scylla-wan-bench directories were removed after measurement."
+  ]
+}
