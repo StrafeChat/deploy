@@ -707,3 +707,19 @@ closed on Scylla errors, with zero Redis per-node connection counter keys), whil
 presence/activity remains regional in Redis. See
 [the contract and limits](APP_RECOVERY.md#durable-scylla-serial-security-rate-limits--gateway-connection-caps-verified)
 and [evidence](evidence/2026-12-21-scylla-limits-and-conncap.json). Production is unchanged.
+
+
+## Durable Scylla SERIAL regional voice routing verified
+
+The [latest 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50857239452)
+passed **121 regional assertions**, applied **72 migrations** (including additive
+`074_voice_room_routing.cql`), and passed all **15 live Scylla cluster tests** on equinox
+`38cb98123db14aa47384e0a54de5990719591b7b`, alongside [Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50857097632),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50857098218), and
+[deploy CI](https://github.com/StrafeChat/deploy/actions/runs/50857240951). Under
+`REGIONAL_SCYLLA_VOICE_ROUTING=true` and `LIVEKIT_REGIONS_JSON` (off by default), voice
+rooms are placed once via global Scylla SERIAL CAS so members joining from Dallas and
+Germany share one LiveKit SFU without split-brain, with generation-fenced failover and
+empty-room release. See
+[the contract and limits](APP_RECOVERY.md#durable-scylla-serial-regional-voice-routing-verified)
+and [evidence](evidence/2026-12-21-scylla-voice-routing.json). Production is unchanged.

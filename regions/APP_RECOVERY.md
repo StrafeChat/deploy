@@ -825,3 +825,43 @@ Mixed Redis and Scylla limit/connection-cap authorities must not run simultaneou
 replicas of the same instance. Remaining regional gates (gateway pub/sub durable transport,
 regional LiveKit voice routing, Nebula object replication, independent-host WAN latency,
 and rollout) remain open. Production is unchanged.
+
+
+## Durable Scylla SERIAL regional voice routing verified
+
+Equinox `38cb98123db14aa47384e0a54de5990719591b7b` implements Row 6 of the regional
+requirements: opt-in Scylla SERIAL LiveKit room placement authority
+(`REGIONAL_SCYLLA_VOICE_ROUTING=true`, defaulting `false`) and multi-region LiveKit pool
+configuration (`LIVEKIT_REGIONS_JSON`), with additive migration `074_voice_room_routing.cql`
+(`voice_room_routes` table with `generation`-fenced SERIAL CAS):
+
+- **Shared server-side placement (`ScyllaVoiceRouter.AssignOrGet`):** Places each active
+  voice room in the initiating region via global SERIAL `INSERT ... IF NOT EXISTS`, so
+  members joining via Dallas or Germany all receive tokens and URLs for the exact same
+  LiveKit SFU and exchange E2EE call keys in one room.
+- **Generation-fenced failover & release:** If an empty room's assigned region is
+  unreachable, `Failover` reassigns it to the healthy local region (`IF generation = ?`).
+  When the last participant leaves (or the reconciler empties the room), `Release` clears
+  the route (`IF generation = ?`) so the next call is placed freshly near its initiator.
+- **Preserved LiveKit enforcement & E2EE:** Moderation (`SetPermission`, `MuteSource`,
+  `RemoveParticipant`), reconciler sweeps, and webhook verification (`LiveKitPool.ReceiveWebhook`
+  across all regional key pairs) all target the room's authoritative LiveKit server without
+  weakening publish/subscribe grants or client E2EE call-key rotation.
+
+The [expanded 3-DC rehearsal](https://github.com/StrafeChat/deploy/actions/runs/50857239452)
+passed **121 regional assertions**, applied **72 migrations** cleanly (including `074`),
+and passed all **15 live Scylla cluster tests** (including
+`TestLiveScyllaVoiceRouterConcurrentPlacement` and
+`TestLiveScyllaVoiceRouterFailoverAndReleaseFencing`) against the 3-DC Scylla fixture.
+Dallas placed a space voice room on `ws://dallas-lk.regional.test`, Germany joined the
+same placement without split-brain, leaving released the route, and Germany then placed
+the room freshly on `ws://germany-lk.regional.test` with Dallas joining that placement.
+[Backend CI](https://github.com/StrafeChat/equinox/actions/runs/50857097632),
+[Federation E2E](https://github.com/StrafeChat/equinox/actions/runs/50857098218), and
+[deployment CI](https://github.com/StrafeChat/deploy/actions/runs/50857240951) passed.
+See [recorded evidence](evidence/2026-12-21-scylla-voice-routing.json).
+
+Real mixed-region WebRTC/LiveKit media calls still require independent-host WAN testing.
+Remaining regional gates (Nebula replicated S3 object storage, mobile/desktop web submodule
+pins, gateway durable transport, independent-host WAN latency, and rollout) remain open.
+Production is unchanged.
