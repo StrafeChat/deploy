@@ -163,7 +163,8 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /rooms/voice/state`, `POST /rooms/voice/call` | pushed by the origin: a voice state changed or left (`moved_to`, a room ref in the origin's ids, on a left caused by a moderator's move), the call started / changed / ended |
 | `GET /spaces/invites/:code`, `POST /spaces/join`, `POST /spaces/leave`, `POST /spaces/invites` | asked of a space's origin: preview an invite, redeem it for one of the asking instance's users (the answer is the whole space), leave, mint an invite |
 | `POST /spaces/messages`, `PATCH /spaces/messages`, `POST /spaces/messages/delete`, `POST /spaces/reactions[/delete]`, `POST /spaces/pins[/list]`, `POST /spaces/messages/list`, `POST /spaces/messages/get` | asked of a space's origin by a mirror on behalf of a member: write into, react and pin in, and read a channel (history and its pin list) |
-| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`; answers with the result and the relays captured for the asker |
+| `POST /spaces/events` | a space's origin reports one of its events: `upsert` with the whole event and its counts, or `delete` with its id |
+| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `event.create/update/cover/delete/answer/people`; answers with the result and the relays captured for the asker |
 | `POST /spaces/sync` | asked of a space's origin by a mirror: a fresh snapshot to reconcile against |
 | `POST /spaces/members/list` | asked of a space's origin by a mirror: the next page of members (the join and sync replies carry the first page and a cursor) |
 | `POST /spaces/update`, `/spaces/members`, `/spaces/roles`, `/spaces/rooms`, `/spaces/emoji`, `/spaces/peers`, `/spaces/delete` | pushed by the origin to every instance mirroring the space: settings, membership and roles, roles, channels and overrides (and their order), custom emoji, which instances are in the space, deletion; threads travel as rooms of type 6 with their `thread` state, but thread membership is not mirrored, so on a mirror a private thread reaches only the owner, Administrators and holders of Manage Threads, and threads are created and edited on the origin |
@@ -449,6 +450,15 @@ a PM - a channel's messages keep the origin's ids everywhere.
   takes `verification_level`, `automod_flags`, `automod_mention_limit`, `birthday_room` and
   `birthday_message`; an older origin ignores them, so a patch of only these gets its `400`
   "no fields to update".
+- **Events.** A space's events live at its origin and keep the origin's ids on every mirror. The
+  origin relays each one, whole, with `POST /spaces/events` (`upsert`, or `delete`, which also
+  means the instance has nobody left who may see it), and puts them in the snapshot. One in a
+  room goes only to peers with a viewer of that room, like its messages. `start_at` is the
+  first occurrence; each side works out the current one. A mirror's member answers through
+  `event.answer`, so the origin alone counts and enforces the capacity, and `rev` keeps an
+  older count from replacing a newer one. The reminder a person asks for is never sent: their
+  own instance keeps it and reminds them, from its own copy of the event. A picture set from a
+  mirror stays on the mirror's object store and only its address goes to the origin.
 - **Who sees a room.** A mirror never asks the origin whether one of its members may see a
   room. It runs the origin's own rule (`Snapshot.roomPermissions`) over its copy of the
   roles, overrides and members: the owner and Administrators see everything, anyone else
@@ -841,11 +851,12 @@ takes effect where the instance that has to act on it is new enough.
 | Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
 | Moderator notes (`note.*` in `/spaces/manage`; kept at the origin only, never stored on a mirror) | `400` "unknown action": the mirror's moderators are told the instance does not support it | Its moderators cannot read or write them |
 | Ban appeals (`/spaces/bans/*`, `appeal` in `bans.list`, `member.appeal_deny`) | The routes are missing (`404`): its bans cannot be appealed, and a refused join only says so | Its people cannot send one, and its moderators do not see the appeals in the ban list |
+| Space events (`POST /spaces/events`, `events` / `events_complete` in the snapshot, `event.*` in `/spaces/manage`) | Not sent: an older origin has none, and creating one from the mirror is refused, saying the space's instance does not support it | The relays are dropped (`404`): its people do not see the events. The snapshot heals that at the first resync once it is upgraded |
 | Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
 | Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
 | PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
 | Bots on Discover (`bots` in `GET /discover`) | Not sent, so its bots are not shown | Ignored |
-| Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
+| Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade, Manage Events: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For connections (the accounts elsewhere on people's profiles) the two sides are the account's
 home and the instance showing its profile, which asks the home `POST /users/connections` with
