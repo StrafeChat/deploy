@@ -313,6 +313,7 @@ Compact JSON, at most 2047 bytes. All ids are strings.
   "e": true,                             // end-to-end encrypted room: never a "b"
   "b": "hey @Bob look at this",          // preview, non-E2EE rooms, if the device wants it
   "att": 2,                              // attachments
+  "rem": true,                           // only when set: a reminder the person asked for
   "m": true                              // mentions the recipient (directly, by role, @everyone/@here)
 }
 ```
