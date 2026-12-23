@@ -72,7 +72,10 @@ message senders, key-exchange reachability checks) works unchanged. `users_by_re
 maps `(home_domain, remote_id)` back to the shadow. Profiles (username, display name,
 avatar, banner, bio, about me, pronouns, bot flag) are refreshed whenever the home instance
 relays a change (`POST /federation/v1/users/update`). Profile badges stay instance-local:
-they are something an instance's administrators grant, not something a peer asserts.
+they are something an instance's administrators grant, not something a peer asserts. The bot
+flag is settled when the shadow is first created: a PM with a bot is plaintext, so a home
+must not be able to declare a person someone here has been writing to a bot afterwards, and a
+bot stays one.
 
 #### Deleted accounts
 
@@ -147,6 +150,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `PUT /rooms/participants` | full member set after add/remove; accepted from the room's origin only (only a group's creator may change membership, and the creator lives on the origin). Newly added users of the receiver pass the same gate as above |
 | `PATCH /rooms` | name / E2EE setting changed; accepted from the origin only. `e2ee_enabled` may change on a group only, never on a 1:1 PM, which is encrypted for life |
 | `POST /rooms/typing` | typing indicator |
+| `POST /rooms/bot_pm` | asked by the instance of whoever opens a PM with a bot, before the room exists there: open it on this side too. Answers with the name the PM goes by, or a refusal with a code (`pm_refused`, `bot_pms_off`, `bot_to_bot`, `user_not_found`); see "PMs with a bot" |
 | `POST /rooms/messages`, `PATCH /rooms/messages`, `POST /rooms/messages/delete` | message lifecycle (including system messages); in a space's channel accepted only from its origin, `403` from anyone else |
 | `POST /rooms/reactions`, `POST /rooms/reactions/delete` | a reaction added to / withdrawn from a message |
 | `POST /rooms/pins` | a user pinned or unpinned a message in a shared room |
@@ -560,7 +564,21 @@ a PM - a channel's messages keep the origin's ids everywhere.
   is refused, and accepting is limited to 120 an hour per instance, so an instance cannot make
   another mirror spaces at will. The bot's home holds what any mirror holds: the member list
   and the messages of rooms the bot can view. End-to-end encrypted rooms stay unreadable to
-  it. Voice rooms and PMs with a bot still work on the bot's own instance only.
+  it.
+- **Bots in voice rooms.** A bot joins a mirrored voice room like any member of a mirror: its
+  home asks the origin for a token (`POST /rooms/voice/join`) and the media runs on the
+  origin's LiveKit, end-to-end encrypted. The bot's home serves the bot's device keys only to
+  someone in the same voice room (`docs/VOICE.md`), and its copy of who is there can lag a
+  joiner's keys, so before refusing it asks the origin once (`POST /rooms/voice/states`, at
+  most once a second per room).
+- **PMs with a bot.** They are plaintext, so they are not announced like a PM between people.
+  The instance of whoever opens one asks the other's first (`POST /rooms/bot_pm`) and creates
+  its copy only once that said yes. The person's home decides whether a bot may write to them
+  ("Allow PMs from bots", blocks, a shared space); a block is answered like any other refusal,
+  so it is never announced. Each side judges by its own records that one of the two is a bot,
+  and nothing in the request says "plaintext": a peer cannot open a readable PM between two
+  people, or turn one that exists into it. A PM announced through `POST /rooms` is stored
+  encrypted whatever the peer says about it, and a bot is refused there.
 - **Custom emoji** are part of the snapshot and relayed on create/rename/delete, keeping
   the origin's ids, so `<:name:id>` renders on every instance and the picker shows them;
   an emoji uploaded from a mirror is stored on that instance's CDN and recorded by the
@@ -817,6 +835,8 @@ takes effect where the instance that has to act on it is new enough.
 | Forum and link rooms (room types `7` and `8`; `link_url`, `forum` and `post` on rooms) | Not sent: an older origin has neither | Stored without the new fields; its clients list only text and voice rooms, so a forum, its posts and a link room are not shown there |
 | Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
 | Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
+| Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
+| PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
 | Bots on Discover (`bots` in `GET /discover`) | Not sent, so its bots are not shown | Ignored |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 

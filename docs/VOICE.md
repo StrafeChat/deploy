@@ -275,13 +275,14 @@ refused the join with an explanation rather than connecting in the clear, and if
 encryption or installing the local key fails the client hangs up instead of continuing.
 The stage shows a lock while encrypted, and names anyone whose key hasn't arrived yet.
 
-**Bots in calls.** A bot can join a space voice room on its own instance (a music bot, say;
-never a PM call or a room of a space hosted elsewhere, `403 bot_voice_room`) and is keyed
+**Bots in calls.** A bot can join a space voice room, on its own instance or in a space
+hosted on another (a music bot, say; never a PM call, `403 bot_voice_room`), and is keyed
 exactly like a person: it registers an Olm device, sends its own media key, installs the
 others', and rotates on membership change. strafe.js does this in
 `@strafechat/strafe.js/voice`. Two rules keep that device from becoming a way into text:
 the API lets a device exchange keys with a bot's only while the two share a voice room
-(`relationshipChecker.CanExchangeKeys` in equinox), and clients never include a bot when
+(`relationshipChecker.CanExchangeKeys` in equinox; for a mirrored room it asks the origin who
+is there before refusing, since its own copy can lag a joiner's keys), and clients never include a bot when
 they share a room's Megolm keys. Clients mark bots in the call with their bot tag.
 
 What this does *not* cover: the server still decides who is in a room, so it could add a
