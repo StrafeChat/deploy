@@ -82,10 +82,14 @@ bot stays one.
 An instance administrator can delete a local account or bot (`DELETE /instance/users/:id`).
 The home instance removes the account outright - its `users` row and its username and email
 claims, so the name is free at once - after tearing down what was the account's through the
-usual relays (leaves, unfriends, group leaves), and last tells every peer that may hold a
-shadow of it with `POST /users/delete {"user": "<FID>"}` through the durable outbox, so the
-notice arrives after those relays. The audience is everyone a profile update would reach
-plus the homes of accounts it had a pending friend request with.
+usual relays (leaves, unfriends, group leaves), and last tells every peer it
+has met with `POST /users/delete {"user": "<FID>"}` through the durable outbox, so the
+notice arrives after those relays. All of them, not only the account's current contacts: an
+instance it has since left still holds its shadow. The home keeps no record of where each
+account has been; a peer that never met it learns only that an opaque id is gone, and ignores
+it. A peer counts as met once a relay reached it or it was given a profile
+(`GET /users/lookup`, `GET /users/:id`, a bot's). A blocked peer is not told, nor is one that
+stays unreachable for the outbox's 7 days.
 
 A peer never deletes the shadow: messages, reactions and pins it holds name the shadow's id.
 It ends what its own users had with the account (friendships and requests, membership of
