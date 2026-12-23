@@ -160,7 +160,10 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /spaces/members/list` | asked of a space's origin by a mirror: the next page of members (the join and sync replies carry the first page and a cursor) |
 | `POST /spaces/update`, `/spaces/members`, `/spaces/roles`, `/spaces/rooms`, `/spaces/emoji`, `/spaces/peers`, `/spaces/delete` | pushed by the origin to every instance mirroring the space: settings, membership and roles, roles, channels and overrides (and their order), custom emoji, which instances are in the space, deletion; threads travel as rooms of type 6 with their `thread` state, but thread membership is not mirrored, so on a mirror a private thread reaches only the owner, Administrators and holders of Manage Threads, and threads are created and edited on the origin |
 | `POST /keys/query`, `POST /keys/claim`, `POST /to_device` | E2EE key exchange for the receiver's users. The body names the requesting user (`requester`, a FID on the signing instance, for the key endpoints; `sender` for to-device); the receiver serves each of its users only when the two may exchange keys - a shared room, or friends who do not block each other, the gate its own clients go through - and refuses a request without a requester. Per-peer rate limits apply (600 queries and 300 claims a minute) |
-| `GET /discover` | the spaces this instance lists publicly and shares, for the asker's Discover page |
+| `GET /discover` | the spaces and bots this instance lists publicly and shares, for the asker's Discover page |
+| `GET /bots/:id` | a public bot of this instance and its application, by client id, for a consent screen elsewhere; `404` with code `bot_not_found` otherwise |
+| `POST /bots/accept` | asked of a bot's home by the origin of a space about to add it: the bot's profile and a signed ticket for that space |
+| `POST /bots/installed` | the origin tells the bot's home it was added (with the ticket); the home mirrors the space |
 | `POST /spaces/join_listed` | asked of a space's origin: add one of the asking instance's users to a space it lists publicly, no invite (the answer is the whole space) |
 
 Authorization rules on the receiving side: an instance may only announce rooms it created,
@@ -543,9 +546,21 @@ a PM - a channel's messages keep the origin's ids everywhere.
   member's. Re-authorising re-applies permissions, kicking the bot (from any instance
   with the right to) removes it and its role everywhere, and an app's `spaces.join`
   (`member.add`) adds one of its instance's users through the origin the same way. No
-  instance can install another instance's bot or add another instance's users; a bot
-  cannot be added to a space hosted elsewhere by someone from a third instance, because
-  the consent happens where both the person and the bot live.
+  instance can add another instance's users.
+- **Bots of another instance.** Someone whose account is not on the bot's instance adds it
+  from their own, naming it `client_id@domain`. Their instance reads the application from the
+  bot's home (`GET /bots/:id`, public bots only; a private one is answered like one that does
+  not exist) and shows its own consent screen, which says where the bot runs and what that
+  instance will receive. The approval goes to the space's origin, which checks Manage Space,
+  has the bot's home vouch for it (`POST /bots/accept`), runs the ordinary install and then
+  tells the home (`POST /bots/installed`, through the outbox). The home fetches the space
+  (`POST /spaces/sync`) and mirrors it, and its bot gets it over the gateway. The profile is
+  taken from the home, never from the instance asking. Accepting returns a ticket signed by
+  the home for that origin, space and bot, valid for eight days; `/bots/installed` without it
+  is refused, and accepting is limited to 120 an hour per instance, so an instance cannot make
+  another mirror spaces at will. The bot's home holds what any mirror holds: the member list
+  and the messages of rooms the bot can view. End-to-end encrypted rooms stay unreadable to
+  it. Voice rooms and PMs with a bot still work on the bot's own instance only.
 - **Custom emoji** are part of the snapshot and relayed on create/rename/delete, keeping
   the origin's ids, so `<:name:id>` renders on every instance and the picker shows them;
   an emoji uploaded from a mirror is stored on that instance's CDN and recorded by the
@@ -745,7 +760,7 @@ until consent forwarding exists.
 
 ### Discover across instances
 
-Every instance serves the spaces it lists at `GET /discover` and asks each peer for theirs
+Every instance serves the spaces and bots it lists at `GET /discover` and asks each peer for theirs
 on a 15-minute timer, keeping the last answer until the next round. The directory is pulled,
 not pushed: nothing has to be relayed, retried or deleted in a fan-out, a peer that is down
 only means a slightly stale card, and the instance that hosts a space stays the only
@@ -760,10 +775,11 @@ mirror, exactly as an invite join would have built.
 
 Sharing is per listing and on by default (`federate_opt_out` on the listing); operators can
 turn the whole exchange off with `DISCOVER_FEDERATION=false`, which also makes this instance
-answer `GET /discover` with nothing and refuse every listed join. Only approved space
-listings are shared: a pending or declined application never leaves the instance, and bots
-are never shared because installing one is an OAuth flow on the instance the application
-lives on. What a peer stores is capped at 100 cards per instance, and every text field is
+answer `GET /discover` with nothing and refuse every listed join. Only approved
+listings are shared: a pending or declined application never leaves the instance. A bot's card
+opens the asker's own consent screen (see "Bots of another instance"), and the bot's home
+checks again that it is public. What a peer stores is capped at 100 spaces and 100 bots per
+instance, and every text field is
 clamped on arrival.
 
 ### Policy
@@ -800,6 +816,8 @@ takes effect where the instance that has to act on it is new enough.
 | Announcement rooms (`announcement` on rooms, `/spaces/crosspost`, `/announcements/*`) | Not sent: an older origin has no announcement rooms; following or publishing from the mirror answers `404` | Ignored: the room shows as a plain room there, nobody on it can follow or publish, and deliveries to it are refused (`404`) and dropped after the outbox's retries |
 | Forum and link rooms (room types `7` and `8`; `link_url`, `forum` and `post` on rooms) | Not sent: an older origin has neither | Stored without the new fields; its clients list only text and voice rooms, so a forum, its posts and a link room are not shown there |
 | Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
+| Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
+| Bots on Discover (`bots` in `GET /discover`) | Not sent, so its bots are not shown | Ignored |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For connections (the accounts elsewhere on people's profiles) the two sides are the account's
