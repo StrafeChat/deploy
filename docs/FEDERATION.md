@@ -165,7 +165,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /spaces/messages`, `PATCH /spaces/messages`, `POST /spaces/messages/delete`, `POST /spaces/reactions[/delete]`, `POST /spaces/pins[/list]`, `POST /spaces/messages/list`, `POST /spaces/messages/get` | asked of a space's origin by a mirror on behalf of a member: write into, react and pin in, and read a channel (history and its pin list) |
 | `POST /spaces/events` | a space's origin reports one of its events: `upsert` with the whole event and its counts, or `delete` with its id |
 | `POST /bots/commands` | asked of a bot's home by an instance with a room it is in: the commands it declares |
-| `POST /interactions` | asked of a bot's home by a person's: they used one of its commands |
+| `POST /interactions` | asked of a bot's home by a person's: they used one of its commands, pressed a button or menu on one of its messages, or sent a form |
 | `POST /interactions/reply` | the bot's home tells the person's what the bot answered, when that is for them alone |
 | `POST /spaces/commands` | a space's origin reports who may use a bot's commands |
 | `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `event.create/update/cover/delete/answer/people`, `commands.set`; answers with the result and the relays captured for the asker |
@@ -474,6 +474,13 @@ a PM - a channel's messages keep the origin's ids everywhere.
   only when the person's own instance vouches for it: with a ticket it signed for this room,
   bot, person and command, which the bot's home hands on. Without one the message is posted
   and the claim is dropped.
+- **Buttons, menus and forms.** A message's `components` travel with it and its edits, like
+  embeds. A press goes the way a command does, naming the message: the person's instance has
+  checked that they can read it, and the bot's instance looks the button up on its own copy. A
+  message only the person sees, and a form, are stored on neither side. The bot's instance signs
+  what it showed them (a seal), the client hands that back with the press, and the bot's instance
+  opens it; the person's only passes it on. What is written in a form goes to the bot's instance
+  and nowhere else.
 - **Who sees a room.** A mirror never asks the origin whether one of its members may see a
   room. It runs the origin's own rule (`Snapshot.roomPermissions`) over its copy of the
   roles, overrides and members: the owner and Administrators see everything, anyone else
@@ -868,6 +875,7 @@ takes effect where the instance that has to act on it is new enough.
 | Ban appeals (`/spaces/bans/*`, `appeal` in `bans.list`, `member.appeal_deny`) | The routes are missing (`404`): its bans cannot be appealed, and a refused join only says so | Its people cannot send one, and its moderators do not see the appeals in the ban list |
 | Space events (`POST /spaces/events`, `events` / `events_complete` in the snapshot, `event.*` in `/spaces/manage`) | Not sent: an older origin has none, and creating one from the mirror is refused, saying the space's instance does not support it | The relays are dropped (`404`): its people do not see the events. The snapshot heals that at the first resync once it is upgraded |
 | Using a bot's commands (`/bots/commands`, `/interactions`; between the person's instance and the bot's) | Needs both of those two. The bot's commands are not listed, or using one says that its instance does not support it yet. An older origin has no settings, so everyone gets the commands' defaults, and it leaves out who used what on the answer | An older mirror's people see no commands, and the answers as ordinary messages |
+| Buttons and menus on a bot's message (`components`), and pressing them (kinds `3` and `5` of `/interactions`) | An older origin drops them: only the bot's own instance shows them. Pressing needs the person's instance and the bot's | Its people see the message without them |
 | Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
 | Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
 | PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
