@@ -79,6 +79,12 @@ environment variables on each host:
     private `http://` internal URLs, and independent `api_key`/`api_secret` pairs.
   - Keep `DOMAIN=app.strafe.chat` (federation & Olm identity namespace) identical on both
     regions.
+- **Region picker (`REGIONS_JSON`, optional):**
+  - Set the same value on every API container to let people choose their region in
+    Settings -> Region. Each address must always reach that one region, bypassing geographic
+    routing, and must allow the web client's origin (`CORS_ORIGINS`, `STARGATE_ALLOWED_ORIGINS`).
+  - Someone who chose a region is not moved by the load balancer. When their region stops
+    answering, the client goes back to the instance's own address by itself.
 - **Replicated Nebula S3 (`STORAGE_BACKEND=s3_replicated`):**
   - Configure `S3_REPLICAS_JSON` with all 3 S3/MinIO endpoints (`stlouis`, `germany`, `third`),
     `S3_WRITE_QUORUM=2`, and `S3_LOCAL_REPLICA=stlouis` (on St. Louis) or `germany` (on Germany).
