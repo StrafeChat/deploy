@@ -168,6 +168,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `GET /bots/:id` | a public bot of this instance and its application, by client id, for a consent screen elsewhere; `404` with code `bot_not_found` otherwise |
 | `POST /bots/accept` | asked of a bot's home by the origin of a space about to add it: the bot's profile and a signed ticket for that space |
 | `POST /bots/installed` | the origin tells the bot's home it was added (with the ticket); the home mirrors the space |
+| `POST /spaces/bans/own`, `POST /spaces/bans/appeal` | asked of a space's origin for one of the asking instance's own users: whether they are banned from the space (and what became of their appeal), and their one appeal against the ban. The asker need not be a peer of the space, since banning its last member there ends that |
 | `POST /spaces/join_listed` | asked of a space's origin: add one of the asking instance's users to a space it lists publicly, no invite (the answer is the whole space) |
 
 Authorization rules on the receiving side: an instance may only announce rooms it created,
@@ -834,6 +835,7 @@ takes effect where the instance that has to act on it is new enough.
 | Announcement rooms (`announcement` on rooms, `/spaces/crosspost`, `/announcements/*`) | Not sent: an older origin has no announcement rooms; following or publishing from the mirror answers `404` | Ignored: the room shows as a plain room there, nobody on it can follow or publish, and deliveries to it are refused (`404`) and dropped after the outbox's retries |
 | Forum and link rooms (room types `7` and `8`; `link_url`, `forum` and `post` on rooms) | Not sent: an older origin has neither | Stored without the new fields; its clients list only text and voice rooms, so a forum, its posts and a link room are not shown there |
 | Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
+| Ban appeals (`/spaces/bans/*`, `appeal` in `bans.list`, `member.appeal_deny`) | The routes are missing (`404`): its bans cannot be appealed, and a refused join only says so | Its people cannot send one, and its moderators do not see the appeals in the ban list |
 | Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
 | Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
 | PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
