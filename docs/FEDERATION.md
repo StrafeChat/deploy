@@ -168,7 +168,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /interactions` | asked of a bot's home by a person's: they used one of its commands, pressed a button or menu on one of its messages, or sent a form |
 | `POST /interactions/reply` | the bot's home tells the person's what the bot answered, when that is for them alone |
 | `POST /spaces/commands` | a space's origin reports who may use a bot's commands |
-| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `event.create/update/cover/delete/answer/people`, `commands.set`; answers with the result and the relays captured for the asker |
+| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `event.create/update/cover/delete/answer/people`, `commands.set`, `bots.list`, `bot.report`, `bot.reports.dismiss`; answers with the result and the relays captured for the asker |
 | `POST /spaces/sync` | asked of a space's origin by a mirror: a fresh snapshot to reconcile against |
 | `POST /spaces/members/list` | asked of a space's origin by a mirror: the next page of members (the join and sync replies carry the first page and a cursor) |
 | `POST /spaces/update`, `/spaces/members`, `/spaces/roles`, `/spaces/rooms`, `/spaces/emoji`, `/spaces/peers`, `/spaces/delete` | pushed by the origin to every instance mirroring the space: settings, membership and roles, roles, channels and overrides (and their order), custom emoji, which instances are in the space, deletion; threads travel as rooms of type 6 with their `thread` state, but thread membership is not mirrored, so on a mirror a private thread reaches only the owner, Administrators and holders of Manage Threads, and threads are created and edited on the origin |
@@ -177,6 +177,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `GET /bots/:id` | a public bot of this instance and its application, by client id, for a consent screen elsewhere; `404` with code `bot_not_found` otherwise |
 | `POST /bots/accept` | asked of a bot's home by the origin of a space about to add it: the bot's profile and a signed ticket for that space |
 | `POST /bots/installed` | the origin tells the bot's home it was added (with the ticket); the home mirrors the space |
+| `POST /bots/report` | tells a bot's home that someone reported it: the reason and what they wrote, never who |
 | `POST /spaces/bans/own`, `POST /spaces/bans/appeal` | asked of a space's origin for one of the asking instance's own users: whether they are banned from the space (and what became of their appeal), and their one appeal against the ban. The asker need not be a peer of the space, since banning its last member there ends that |
 | `POST /spaces/join_listed` | asked of a space's origin: add one of the asking instance's users to a space it lists publicly, no invite (the answer is the whole space) |
 
@@ -602,6 +603,21 @@ a PM - a channel's messages keep the origin's ids everywhere.
   another mirror spaces at will. The bot's home holds what any mirror holds: the member list
   and the messages of rooms the bot can view. End-to-end encrypted rooms stay unreadable to
   it.
+- **What a bot says about itself.** The application in `GET /bots/:id` carries `about`: when it was
+  made, roughly how many spaces it is in, when what it asks for last changed, and what its
+  developer says it does. It is always read from the bot's home over the signed channel, never
+  from whoever passes the bot on, so it needs no signature of its own. The home is the only
+  source of it, and may of course lie: clients say whose word it is. The origin of a space
+  keeps what a bot asked for when it was approved there and compares it with what the home says
+  now (remembered for ten minutes). That only ever shows; more permission always takes a person.
+- **Reporting and blocking a bot.** A member's report of a bot goes to the space's origin
+  (`bot.report`), whose managers see it without a name, and only if the reporter agrees to the
+  bot's home (`POST /bots/report`, at most 60 an hour per instance and 50 open per bot, also
+  without a name). An instance's administrators can block a single bot of a peer, by its
+  `client_id@domain` in the dashboard's user search: it leaves every space hosted there, can no
+  longer be added to one or write to people there, and in spaces hosted elsewhere its new
+  messages are refused and its old ones shown without their content. Its instance stays a peer.
+  Nothing announces a block; the bot's home only sees it leave.
 - **Bots in voice rooms.** A bot joins a mirrored voice room like any member of a mirror: its
   home asks the origin for a token (`POST /rooms/voice/join`) and the media runs on the
   origin's LiveKit, end-to-end encrypted. The bot's home serves the bot's device keys only to
@@ -880,6 +896,9 @@ takes effect where the instance that has to act on it is new enough.
 | Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
 | PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
 | Bots on Discover (`bots` in `GET /discover`) | Not sent, so its bots are not shown | Ignored |
+| What a bot says about itself (`about`) and asks for (`GET /bots/:id`) | An older home of the bot does not send it: clients say that its instance does not say | Ignored |
+| Bots in a space's settings (`bots.list`, `bot.reports.dismiss`), and reports to its managers (`bot.report`) | `400` "unknown action": the mirror's managers are told it could not be loaded, and a report reaches only the reporter's own administrators | Its managers do not see them, and its members' reports reach only their own administrators |
+| Telling a bot's home about it (`/bots/report`) | An older home answers `404`: the report is dropped there | Not sent |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade, Manage Events: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For connections (the accounts elsewhere on people's profiles) the two sides are the account's
