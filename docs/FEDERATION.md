@@ -475,6 +475,11 @@ a PM - a channel's messages keep the origin's ids everywhere.
   only when the person's own instance vouches for it: with a ticket it signed for this room,
   bot, person and command, which the bot's home hands on. Without one the message is posted
   and the claim is dropped.
+- **Bots in end-to-end encrypted rooms.** A bot has no room key and reads nothing there; people can
+  use its commands, buttons and forms, and its answer is the only plaintext such a room takes. The
+  origin accepts one from a bot's home only with the person's ticket (a press has one too, naming no
+  command), and marks it. A mirror believes that mark from the space's origin alone, and refuses any
+  other plaintext for an encrypted room.
 - **Buttons, menus and forms.** A message's `components` travel with it and its edits, like
   embeds. A press goes the way a command does, naming the message: the person's instance has
   checked that they can read it, and the bot's instance looks the button up on its own copy. A
@@ -892,6 +897,7 @@ takes effect where the instance that has to act on it is new enough.
 | Space events (`POST /spaces/events`, `events` / `events_complete` in the snapshot, `event.*` in `/spaces/manage`) | Not sent: an older origin has none, and creating one from the mirror is refused, saying the space's instance does not support it | The relays are dropped (`404`): its people do not see the events. The snapshot heals that at the first resync once it is upgraded |
 | Using a bot's commands (`/bots/commands`, `/interactions`; between the person's instance and the bot's) | Needs both of those two. The bot's commands are not listed, or using one says that its instance does not support it yet. An older origin has no settings, so everyone gets the commands' defaults, and it leaves out who used what on the answer | An older mirror's people see no commands, and the answers as ordinary messages |
 | Buttons and menus on a bot's message (`components`), and pressing them (kinds `3` and `5` of `/interactions`) | An older origin drops them: only the bot's own instance shows them. Pressing needs the person's instance and the bot's | Its people see the message without them |
+| Using a bot in an end-to-end encrypted room | It refuses the bot's answer, and the person is told that the bot could not answer. A private answer works. With an older home of the person or the bot, the command is refused (`room_encrypted`) | The answer is refused there: its people do not see it, live or in history pages, and the rest of the room is as before |
 | Adding a bot that lives on another instance (`/bots/*`, `application` in `bot.install`) | Refused, and said so: the space's instance does not support it yet. An older home of the bot likewise | Its people cannot name such a bot; it can still host one's space or show the bot as a member |
 | Bots in a mirrored voice room | Works: the origin sees one more member of the bot's instance | An older home of the bot refuses it (`403 bot_voice_room`), as before |
 | PMs with a bot of another instance (`/rooms/bot_pm`) | Between the two accounts' instances, whichever is older: the newer one answers `502`, saying the other does not support it yet, and creates nothing; the older one refuses its own bots and people (`403`) | The same |
