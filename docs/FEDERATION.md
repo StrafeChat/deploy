@@ -779,7 +779,10 @@ avatar's source URL). A mirror accepts such a message only from the channel's or
 never into a room it holds end-to-end encrypted, stores it under the webhook's id (as both
 `sender_id` and `webhook_id`, so it never resolves to a user), holds the name to its own
 reserved list (a name that fails becomes "Webhook", the message is kept) and serves the
-avatar through its own image proxy. Edits keep the identity (`PATCH /rooms/messages` carries
+avatar through its own image proxy. A mirror takes its word for whom the message mentions,
+`@everyone` and roles included: a webhook is nobody's member there, and whether it may was
+settled at the origin (`mass_mentions`). One posted without notifications (bit 12 of `flags`)
+notifies nobody on a mirror either. Edits keep the identity (`PATCH /rooms/messages` carries
 none); deletes are as for any message. Managing webhooks is the origin's alone for now: a
 mirror refuses `POST /rooms/:id/webhooks` with `409 managed_on_origin`.
 
@@ -886,6 +889,7 @@ takes effect where the instance that has to act on it is new enough.
 | A mirror shows refusals properly | Automod and similar refusals arrive as `500`, which a current mirror reads as the origin being unreachable: `502` | Status and reason pass through; the extra fields are ignored |
 | Notices name people and threads (`system_payload` ids) | Plain ids stay as they came and read "Someone" | Stores the FIDs verbatim, with the same result |
 | A room webhook's messages appear (`webhook` + `masquerade`, no `sender`; only ever from the space's origin, which holds its webhooks) | Not sent: an older origin has no webhooks | Refused (`400`, no sender): they do not appear there, live or in history pages |
+| A room webhook's `@everyone`, `@here` and role mentions notify the mirror's members, and one posted silently (bit 12 of `flags`) nobody | The flag is not sent: a silent message notifies whom it names | They notify nobody there; a silent message notifies whom it names directly |
 | A bridged message shows the bridged person (`masquerade.kind = "bridge"` beside the bot's `sender`) | Not sent: an older origin has no bridges | Ignored: shown as the bot that drives the bridge |
 | A bridged person's reactions (`puppet` in place of `user` on `/rooms/reactions`) | Not sent | Refused (no user): its counts miss them |
 | Bridge notices (`bridge_created` / `bridge_deleted`) | Not sent | Stored like any system message; an older client shows a generic notice |
