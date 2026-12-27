@@ -76,11 +76,11 @@ Eight room-scoped bits in `permissions/bits.go`, mirrored in
 | Bit | Meaning |
 | --- | --- |
 | Connect | Join the room at all |
-| Speak | Publish a microphone; without it the state is `suppress`ed |
+| Speak | Publish a microphone; without it the state is `suppress`ed. In a stage: raise a hand, be invited, be on stage |
 | Video | Camera and screen share (with its audio) |
 | Use voice activity | Otherwise the client must use push to talk (client-enforced, as on Discord) |
 | Priority speaker | Others are ducked while they talk (client-side ducking) |
-| Mute members / Deafen members | Server mute / deafen people in the room |
+| Mute members / Deafen members | Server mute / deafen people in the room. Mute members also runs a stage |
 | Move members | Move people between voice rooms, and disconnect them |
 
 `@everyone` gets Connect, Speak, Video and voice activity by default. Existing spaces
@@ -95,6 +95,34 @@ member cannot re-publish a microphone; a deafened one receives no tracks.
 Voice rooms also carry a **user limit** (0-99; Move members bypasses it) and an
 audio **bitrate** (8-384 kbps, default 64) - `PATCH /spaces/:id/rooms/:roomId`.
 
+## Stage rooms
+
+A stage is a voice room with `rooms.stage` set (`voice/stage.go`): a flag beside room type 4, as
+an announcement room is one beside type 3, so a client or an instance that does not know it sees a
+voice room in which it may only listen. It is chosen when the room is made and never changes.
+
+- **Everyone arrives in the audience**, the owner and the moderators too: `suppress` is set and the
+  token publishes nothing, so LiveKit enforces it whatever the client does. `speaker` marks who is on
+  stage; `Speak` and `Video` still apply there, and losing Speak ends it.
+- **Whoever holds Mute members in the room moderates.** They bring up someone who raised a hand
+  (`hand_raised_at`, first come first), invite someone who did not (`invited_to_speak`, which that
+  person accepts or declines), move people back and go up themselves. There is no permission of its
+  own. Done to someone else it is in the space's audit log as `member_stage`; taking a hand down is
+  not. The owner can be invited but not sent back down by anyone else.
+- **Nobody's microphone opens because of someone else.** People go up muted. A bot has nobody to ask
+  and goes straight up, unmuted.
+- A speaker whose connection drops keeps their place for two minutes, muted on return
+  (`voice:seat:<room>:<user>`). Leaving, or being moved or disconnected, gives it up.
+- Two changes to one person's state (a moderator and the person, a webhook and a permission change)
+  are serialised with a short lock in Redis, because LiveKit is told what the state says. What a
+  participant may publish is pushed again when they connect, so an older token cannot bring back a
+  microphone a moderator has since taken.
+- **The audience hands out no media keys**: nothing is encrypted with them, and in a full stage every
+  arrival would have everyone writing to everyone. Going up hands the key out before publishing.
+- There is no size limit beyond the room's own user limit (0 for none). Every listener is a LiveKit
+  subscriber and one more recipient of each speaker's key on each membership change, so what a stage
+  costs grows with speakers times audience.
+
 ## HTTP API
 
 | Route | Notes |
@@ -103,13 +131,14 @@ audio **bitrate** (8-384 kbps, default 64) - `PATCH /spaces/:id/rooms/:roomId`.
 | `POST /voice/leave` | |
 | `PATCH /voice/state` | `{self_mute?, self_deaf?, self_video?, self_stream?}` |
 | `GET /rooms/:id/voice/states` | `{states, call}` |
+| `PATCH /rooms/:id/stage/:userId` | `{hand_raised?, speaker?}` - stage rooms; `@me` or, for a moderator, anyone there; audited when it is someone else |
 | `POST /rooms/:id/call/ring` | `{user_ids?}` - group calls; everyone not yet in it when omitted |
 | `POST /rooms/:id/call/decline` | Stops ringing the caller on every device |
 | `PATCH /spaces/:id/members/:userId/voice` | `{mute?, deaf?, room_id?}` - each needs its permission in the target's room; audited |
 | `DELETE /spaces/:id/members/:userId/voice` | Disconnect (Move members); audited |
 | `POST /voice/webhook` | LiveKit → API, verified by LiveKit's signature |
 
-In a space hosted on another instance, the two moderation routes act at the origin and
+In a space hosted on another instance, the two moderation routes and the stage route act at the origin and
 return its status and message, `502` when it cannot be reached.
 
 ## Gateway events
@@ -333,6 +362,6 @@ within about a minute of losing its last viewer. Which of this needs both sides 
 
 ## Not done
 
-- Stage-style rooms, soundboards, and "Go Live" stream discovery.
+- Soundboards, and "Go Live" stream discovery.
 - Cross-signing, so a new device of someone you already verified is trusted automatically;
   today each device is verified on its own (this is inherited from the text E2EE).

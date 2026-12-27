@@ -168,7 +168,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /interactions` | asked of a bot's home by a person's: they used one of its commands, pressed a button or menu on one of its messages, or sent a form |
 | `POST /interactions/reply` | the bot's home tells the person's what the bot answered, when that is for them alone |
 | `POST /spaces/commands` | a space's origin reports who may use a bot's commands |
-| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `event.create/update/cover/delete/answer/people`, `commands.set`, `bots.list`, `bot.report`, `bot.reports.dismiss`; answers with the result and the relays captured for the asker |
+| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/unban`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `voice.stage`, `event.create/update/cover/delete/answer/people`, `commands.set`, `bots.list`, `bot.report`, `bot.reports.dismiss`; answers with the result and the relays captured for the asker |
 | `POST /spaces/sync` | asked of a space's origin by a mirror: a fresh snapshot to reconcile against |
 | `POST /spaces/members/list` | asked of a space's origin by a mirror: the next page of members (the join and sync replies carry the first page and a cursor) |
 | `POST /spaces/update`, `/spaces/members`, `/spaces/roles`, `/spaces/rooms`, `/spaces/emoji`, `/spaces/peers`, `/spaces/delete` | pushed by the origin to every instance mirroring the space: settings, membership and roles, roles, channels and overrides (and their order), custom emoji, which instances are in the space, deletion; threads travel as rooms of type 6 with their `thread` state, but thread membership is not mirrored, so on a mirror a private thread reaches only the owner, Administrators and holders of Manage Threads, and threads are created and edited on the origin |
@@ -669,7 +669,10 @@ a PM - a channel's messages keep the origin's ids everywhere.
   locally, because a mirror's copy may be stale and only the origin's LiveKit can act:
   `voice.moderate` (`{user, mute?, deaf?, room?}`, `room` in the origin's ids) and
   `voice.disconnect` (`{user}`) run as the actor's shadow, so the permission checks and the
-  audit entry are the origin's, and the relay that follows is what updates the mirror.
+  audit entry are the origin's, and the relay that follows is what updates the mirror. A
+  **stage** goes the same way, hands included: `voice.stage` (`{room, user, hand_raised?,
+  speaker?}`) carries a member's own raised hand as well as a moderator's decision, and who
+  is on stage comes back in the relayed voice states.
   `PATCH` and `DELETE /spaces/:id/members/:userId/voice` on a mirror return the origin's
   status and message, or `502` when it cannot be reached.
 - **Clients** see a `federation: {origin_domain, origin_id}` field on a mirrored space
@@ -896,6 +899,7 @@ takes effect where the instance that has to act on it is new enough.
 | A room synced to a private Section stays hidden (`permissions_synced`) | Never sent, so the mirror keeps its value and the room shows there | Ignored, so the room shows there. Heals on the first resync once both are up |
 | Voice states in a space's rooms stay correct | No relays for space rooms and no pull (`404`, asked again after an hour): the mirror knows what join replies told it, ghosts included | Relays apply, so whoever leaves is cleared, but it never pulls, so a lost left stays a ghost |
 | Moderating voice from a mirror (`voice.moderate`, `voice.disconnect`) | The moderator gets `400` "unknown action" | Acts on its own copy, as before: `409` when that copy does not list the target, otherwise a change the origin never hears of |
+| Stage rooms (`stage` on rooms; `speaker`, `hand_raised_at` and `invited_to_speak` on voice states; `voice.stage`) | Not sent: an older origin has none. One made from the mirror comes out as an ordinary voice room, since the origin does not know the field | The room shows as an ordinary voice room. Its people arrive in the audience like everyone, since the origin mints the token, but can only listen: they cannot raise a hand, answer an invitation or moderate |
 | A moved member follows the move (`moved_to`) | Not sent | Ignored: the member is dropped from the call instead |
 | A mirror sees calls already running when it joins or resyncs (`voice_rooms`) | Not sent | Ignored |
 | A leave cannot end a newer join (`session_id`) | Not read | Not sent, so a leave ends whatever is there, as before |
