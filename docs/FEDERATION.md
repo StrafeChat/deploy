@@ -704,6 +704,20 @@ to-device traffic is gated the same way, by the sender it names. Inbound
 to-device traffic is stored for the local recipient with the sender's shadow id and pushed
 with `sender_fid` so the recipient's engine keys the Olm session by the right name.
 
+A client sends a room key once and then counts it as shared, so a lost one would leave every
+message it opens unreadable on the other instance for good. `/to_device` is therefore tried
+at once, while the sender waits, and goes to `federation_outbox` when the peer cannot be
+reached. It goes there without a try when that peer has been behind for more than five seconds:
+the peer may not know the room yet and would drop the key. Either way the key arrives before
+the message it opens. The content is encrypted to the receiving device, and it is deleted
+once the peer has it or after the outbox's 7 days. `relay_id` is the same on every try, and
+a receiver that has already stored it answers `204` and does nothing.
+
+A claim answers with every key it could take. A peer that did not answer is named in
+`failures`, and a device whose key could not be read after three tries is left out; both get
+the room key from the next message after a claim works. What was sent to a device in between
+stays unreadable there, since nobody could encrypt the key to it.
+
 Consequence for existing installs: enabling federation renames local users from
 `@id:strafe.internal` to `@id:<domain>`. The crypto engine refuses to reuse an account
 under a different name, so the client keys its local store and device id by the federated
@@ -893,6 +907,7 @@ takes effect where the instance that has to act on it is new enough.
 | A bridged message shows the bridged person (`masquerade.kind = "bridge"` beside the bot's `sender`) | Not sent: an older origin has no bridges | Ignored: shown as the bot that drives the bridge |
 | A bridged person's reactions (`puppet` in place of `user` on `/rooms/reactions`) | Not sent | Refused (no user): its counts miss them |
 | Bridge notices (`bridge_created` / `bridge_deleted`) | Not sent | Stored like any system message; an older client shows a generic notice |
+| A key for an instance that is down waits for it, and one that arrives twice is stored once (`relay_id` on `POST /to_device`, sent by either side) | An older sender does not queue it, so a key sent while the other side was down is lost. An older receiver ignores `relay_id` and stores a repeat, which the device drops | The same |
 | Announcement rooms (`announcement` on rooms, `/spaces/crosspost`, `/announcements/*`) | Not sent: an older origin has no announcement rooms; following or publishing from the mirror answers `404` | Ignored: the room shows as a plain room there, nobody on it can follow or publish, and deliveries to it are refused (`404`) and dropped after the outbox's retries |
 | Forum and link rooms (room types `7` and `8`; `link_url`, `forum` and `post` on rooms) | Not sent: an older origin has neither | Stored without the new fields; its clients list only text and voice rooms, so a forum, its posts and a link room are not shown there |
 | Forwards and published copies show as such (`flags`, `reference`, `snapshot`) | Not sent | Ignored: a forward reads as an empty message, a copy as an ordinary webhook message |
