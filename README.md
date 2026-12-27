@@ -376,6 +376,18 @@ left alone. Two features stay tied to `https://DOMAIN`: passkeys (created for th
 and single sign-on (the provider returns to `https://DOMAIN/auth/sso/callback`), so use the
 instance's own domain for those.
 
+### Changing `DOMAIN` later
+
+`DOMAIN` is also your federation name, so on a federated instance changing it makes you a new
+instance to every other one: friendships and shared spaces across instances do not follow.
+
+A passkey works only on the hostname it was made on, and nothing can move it either. After a
+change people with an authenticator app sign in as before; those with only a passkey need
+one of their recovery codes, and add the passkey again under Settings → Security, which marks
+the old ones. Announce the change first, so that everybody checks they still have their
+recovery codes. For somebody who lost them, an instance administrator can make new ones in the
+dashboard (`/admin`).
+
 ## Building from source
 
 `docker compose up --build` builds each service from its GitHub repository, pinned in
