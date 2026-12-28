@@ -95,6 +95,21 @@ member cannot re-publish a microphone; a deafened one receives no tracks.
 Voice rooms also carry a **user limit** (0-99; Move members bypasses it) and an
 audio **bitrate** (8-384 kbps, default 64) - `PATCH /spaces/:id/rooms/:roomId`.
 
+## Inactive voice room
+
+A space can name a voice room for inactive members and a timeout (`afk_room_id`, `afk_timeout`; 0
+means it was never chosen and counts as 5 minutes). **Each client moves itself**
+(`web.strafe.chat/src/lib/voice/inactive.ts`): after the timeout without speaking, sharing a camera
+or screen, or using the app, it joins that room as if its user had picked it, and the dock offers
+the way back.
+
+- LiveKit cannot enforce this. Neither its webhooks nor its server API say who is speaking, and
+  having clients report it would give the instance a record of when everyone talks. So the API only
+  ever sees a join, and a client that does not do this (an older one, a bot) simply stays.
+- Because it is an ordinary join, permissions, the user limit and a space hosted on another instance
+  need nothing extra. A client that may not connect there, or finds it full, stays where it is.
+- Stages are left alone: their audience is meant to be silent.
+
 ## Stage rooms
 
 A stage is a voice room with `rooms.stage` set (`voice/stage.go`): a flag beside room type 4, as
