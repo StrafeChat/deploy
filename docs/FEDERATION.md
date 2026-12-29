@@ -458,6 +458,11 @@ a PM - a channel's messages keep the origin's ids everywhere.
   takes `federation_policy`, `federation_instances`, `verification_level`, `automod_flags`, `automod_mention_limit`, `birthday_room` and
   `birthday_message`; an older origin ignores them, so a patch of only these gets its `400`
   "no fields to update".
+- **Edit history.** Where a space keeps what messages said before an edit (`edit_history` in
+  `SpaceInfo`, set with `space.patch`), only its origin does. A mirror stores no earlier version; it
+  asks with `POST /spaces/messages/edits` (a room, a message and the member asking) and the origin
+  answers `{"items": [{"content", "written_at", "emojis"?}]}`, newest first, to the author and to
+  members with Manage Messages. Mentions travel as in a message.
 - **Age restrictions.** `age_restricted` on a room or in `SpaceInfo` means nobody under 18 sees it.
   Each instance judges its own people, by the date of birth it holds, and sends nobody's age or
   the answer to anyone: the origin relays such a room to a peer with any member who may view it,
@@ -990,6 +995,7 @@ takes effect where the instance that has to act on it is new enough.
 | Automod rules on words and links (`automod.*` in `/spaces/manage`; `notice` and `until` in a refusal, `automod_warning` in the answer to a message) | `400` "unknown action": the mirror's managers are told the instance does not support it | Its people are held to them all the same and get the reason in English; they are not told of a warning. Its managers cannot see the rules |
 | Which instances a space lets in (`federation_policy`, `federation_instances` in `SpaceInfo`, `space.patch` and an invite's preview, `closed` in the preview, `instances.*` in `/spaces/manage`) | Lets in everyone, as before. Changing it from the mirror is refused, saying the space's instance does not support it | Its people are held to it all the same, but learn it only from the refusal. Its managers can neither see nor change it |
 | Age restrictions (`age_restricted` on rooms, in `SpaceInfo`, `room.create`, `room.patch`, `space.patch` and an invite's preview). Each instance judges its own people | Not sent: an older origin has none. Setting one from the mirror is refused, saying the space's instance does not support it | **Its members under 18 see these rooms**, and its people can join a marked space at any age; its adults are not asked first |
+| Edit history (`edit_history` in `SpaceInfo` and `space.patch`, `POST /spaces/messages/edits`) | Keeps nothing. Turning it on from the mirror is refused, saying the space's instance does not support it | The origin keeps its members' earlier versions all the same, but **they are not told so when they edit**, and cannot read them |
 | Spoiler rooms (`spoiler` on rooms, in `room.create` and `room.patch`) | Not sent: an older origin has none. Setting one from the mirror is refused, saying the space's instance does not support it | An ordinary room: its people are not asked before it opens |
 | Bans that lift themselves (`member.tempban`; `expires_at` in `bans.list`, `until` in `/spaces/bans/own`) | `400` "unknown action", and nobody is banned | They lift all the same; its moderators and the banned person do not see when |
 | Who is in a thread (`POST /spaces/threads/members`, `thread_members` in the snapshot, `thread.*` in `/spaces/manage`) | Not sent, and `400` "unknown action": joining and leaving change the mirror's own copy only, as before, and someone added to a private thread at the origin does not see it on the mirror | The relays are dropped (`404`): its people see a private thread only with Manage Threads, and get no notifications from threads they did not join there. The snapshot heals that at the first resync once it is upgraded |
