@@ -179,6 +179,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /bots/accept` | asked of a bot's home by the origin of a space about to add it: the bot's profile and a signed ticket for that space |
 | `POST /bots/installed` | the origin tells the bot's home it was added (with the ticket); the home mirrors the space |
 | `POST /bots/report` | tells a bot's home that someone reported it: the reason and what they wrote, never who |
+| `POST /users/report` | the same for a person: `{"user": "<FID>", "reason", "details"?, "room"?, "message"?}`. `room` and `message` only name a message in a space's room, never its text (see "Reports, and blocking one account") |
 | `POST /spaces/timeouts` | pushed by the origin when someone is timed out or a timeout is ended (`user`, `until`; without `until` it ended), to that person's instance and to those with a member who can time people out; only the latter get `by`, `reason` and `created_at` |
 | `POST /spaces/bans/own`, `POST /spaces/bans/appeal` | asked of a space's origin for one of the asking instance's own users: whether they are banned from the space (and what became of their appeal), and their one appeal against the ban. The asker need not be a peer of the space, since banning its last member there ends that |
 | `POST /spaces/join_listed` | asked of a space's origin: add one of the asking instance's users to a space it lists publicly, no invite (the answer is the whole space) |
@@ -644,14 +645,25 @@ a PM - a channel's messages keep the origin's ids everywhere.
   source of it, and may of course lie: clients say whose word it is. The origin of a space
   keeps what a bot asked for when it was approved there and compares it with what the home says
   now (remembered for ten minutes). That only ever shows; more permission always takes a person.
-- **Reporting and blocking a bot.** A member's report of a bot goes to the space's origin
-  (`bot.report`), whose managers see it without a name, and only if the reporter agrees to the
-  bot's home (`POST /bots/report`, at most 60 an hour per instance and 50 open per bot, also
-  without a name). An instance's administrators can block a single bot of a peer, by its
-  `client_id@domain` in the dashboard's user search: it leaves every space hosted there, can no
-  longer be added to one or write to people there, and in spaces hosted elsewhere its new
-  messages are refused and its old ones shown without their content. Its instance stays a peer.
-  Nothing announces a block; the bot's home only sees it leave.
+- **Reports, and blocking one account.** A report goes to the reporter's own administrators.
+  If the reporter agrees, the reported account's home hears of it too (`POST /users/report`, or
+  `POST /bots/report` for a bot; at most 60 an hour per instance and 50 open per account): the
+  reason and what they wrote, from the instance and never from a name. For a person's message in
+  a space's room it also says which message, and the home shows that to its administrators only
+  if its own copy has it, written by that person, in a space the reporting instance is part of.
+  The text is never sent. A report from a PM or group names no message, because that would say
+  who reported it. A report of a bot also goes to the space's origin (`bot.report`), whose
+  managers see it without a name.
+  An instance's administrators can block a single account of a peer, person or bot, by
+  `name@domain` (a bot's is `client_id@domain`) in the dashboard's user search, for good or for a
+  while. It leaves every space hosted there, except one it owns, and cannot come back. Its
+  messages, reactions, typing, calls and friend requests are refused, it is shown as offline,
+  nobody there can start a PM with it, and in spaces hosted elsewhere its new messages are
+  refused and its old ones shown without their content. Its instance stays a peer and nobody
+  else on it is affected. Nothing announces a block: its home sees it leave, and refusals. Its
+  device keys can still be asked for, so nothing is left unreadable once a block is lifted. A
+  group PM keeps the person, but nothing they send there arrives, and a call hosted by a third
+  instance is that instance's to end.
 - **Bots in voice rooms.** A bot joins a mirrored voice room like any member of a mirror: its
   home asks the origin for a token (`POST /rooms/voice/join`) and the media runs on the
   origin's LiveKit, end-to-end encrypted. The bot's home serves the bot's device keys only to
@@ -963,7 +975,8 @@ takes effect where the instance that has to act on it is new enough.
 | Bots on Discover (`bots` in `GET /discover`) | Not sent, so its bots are not shown | Ignored |
 | What a bot says about itself (`about`) and asks for (`GET /bots/:id`) | An older home of the bot does not send it: clients say that its instance does not say | Ignored |
 | Bots in a space's settings (`bots.list`, `bot.reports.dismiss`), and reports to its managers (`bot.report`) | `400` "unknown action": the mirror's managers are told it could not be loaded, and a report reaches only the reporter's own administrators | Its managers do not see them, and its members' reports reach only their own administrators |
-| Telling a bot's home about it (`/bots/report`) | An older home answers `404`: the report is dropped there | Not sent |
+| Telling a bot's or person's home about a report (`/bots/report`, `/users/report`) | An older home answers `404`: the report is dropped there and stays with the reporter's own administrators | Not sent |
+| Blocking one account of a peer | Needs nothing from the other side: only the blocking instance acts on it | The same. An older instance can block only bots, or a whole peer |
 | Permission bits 31 and up written from a mirror (Manage Webhooks, Masquerade, Manage Events: `permissions_full` / `allow_full` / `deny_full` beside the numbers in `role.create`, `role.update`, `override.put`, `bot.install`) | Not read: an older origin has neither bit, and takes the number as before | Not sent: its numbers are read as the legacy 31-bit form, which keeps the role's or override's stored bits above bit 30, so an older mirror never strips them |
 
 For connections (the accounts elsewhere on people's profiles) the two sides are the account's
@@ -1029,11 +1042,9 @@ uploads made from a mirror, and treating a peer refusal as "this space is gone".
 - **Key gating** on the S2S key endpoints is by signature only (any allowed instance can
   query/claim keys for your users), matching what Matrix does; a stricter "must share a
   room" check is possible with the mapping tables.
-- **Account migration** between instances (Mastodon's "move"), **moderating a single remote
-  account** instance-wide (today only a whole peer can be blocked), **forwarding a report**
-  to the reported user's home instance, and **per-space federation policy** (a space that
-  admits members from this instance only, or from a list of instances) are not built; they
-  are the next layer, see the project tracker.
+- **Account migration** between instances (Mastodon's "move") and **per-space federation
+  policy** (a space that admits members from this instance only, or from a list of instances)
+  are not built; they are the next layer, see the project tracker.
 
 ## Files
 
