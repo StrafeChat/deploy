@@ -168,7 +168,7 @@ URL path) means a reverse proxy may mount the API under any prefix.
 | `POST /interactions` | asked of a bot's home by a person's: they used one of its commands, pressed a button or menu on one of its messages, or sent a form |
 | `POST /interactions/reply` | the bot's home tells the person's what the bot answered, when that is for them alone |
 | `POST /spaces/commands` | a space's origin reports who may use a bot's commands |
-| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/tempban/unban`, `timeout.set/end/list`, `automod.list/put/delete`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `voice.stage`, `event.create/update/cover/delete/answer/people`, `thread.join`, `thread.leave`, `thread.member_add`, `thread.member_remove`, `commands.set`, `bots.list`, `bot.report`, `bot.reports.dismiss`; answers with the result and the relays captured for the asker |
+| `POST /spaces/manage` | asked of a space's origin by a mirror on behalf of a member who may manage it: one of `space.patch`, `space.image`, `role.create/update/delete`, `role.positions`, `member.roles/role/kick/ban/tempban/unban`, `timeout.set/end/list`, `automod.list/put/delete`, `bans.list`, `invites.list`, `invite.delete`, `audit.list`, `room.create/update/delete`, `rooms.reorder`, `room.move`, `override.put/delete`, `emoji.create/rename/delete`, `space.transfer`, `space.delete`, `bot.install`, `member.add`, `member.profile`, `member.birthday`, `voice.moderate`, `voice.disconnect`, `voice.stage`, `event.create/update/cover/delete/answer/people`, `thread.join`, `thread.leave`, `thread.member_add`, `thread.member_remove`, `commands.set`, `bots.list`, `bot.report`, `bot.reports.dismiss`, `instances.list`, `instances.remove_outsiders`; answers with the result and the relays captured for the asker |
 | `POST /spaces/sync` | asked of a space's origin by a mirror: a fresh snapshot to reconcile against |
 | `POST /spaces/members/list` | asked of a space's origin by a mirror: the next page of members (the join and sync replies carry the first page and a cursor) |
 | `POST /spaces/update`, `/spaces/members`, `/spaces/roles`, `/spaces/rooms`, `/spaces/emoji`, `/spaces/peers`, `/spaces/delete` | pushed by the origin to every instance mirroring the space: settings, membership and roles, roles, channels and overrides (and their order), custom emoji, which instances are in the space, deletion; threads travel as rooms of type 6 with their `thread` state, and are created and edited on the origin |
@@ -455,9 +455,21 @@ a PM - a channel's messages keep the origin's ids everywhere.
   its state is what every other mirror has and the REST reply is served from it. Lists
   the mirror does not hold (bans, invites, the audit log) are read the same way, with
   users mapped to local ids and invite codes returned as `code@origin`. `space.patch` also
-  takes `verification_level`, `automod_flags`, `automod_mention_limit`, `birthday_room` and
+  takes `federation_policy`, `federation_instances`, `verification_level`, `automod_flags`, `automod_mention_limit`, `birthday_room` and
   `birthday_message`; an older origin ignores them, so a patch of only these gets its `400`
   "no fields to update".
+- **Which instances may join.** `federation_policy` and `federation_instances` on a space let in
+  anyone, only accounts of its origin, or those and the accounts of listed instances, people and
+  bots alike. It comes after the operators' own allow and block lists and can only narrow them.
+  The origin decides on every way in (an invite, Discover, `member.add`, `bot.install`) by the
+  home of the account, so a mirror need not know the setting; it gets a copy in `SpaceInfo` to
+  show, and one it cannot read is shown as closed. `GET /spaces/invites/:code` answers with the
+  setting and `closed`, whether the asking instance is kept out, so that people learn it before
+  they try. A change removes nobody: `instances.list` counts the members by instance, and
+  `instances.remove_outsiders` kicks those no longer let in, a batch at a time, for someone with
+  Kick Members. The rule is about membership, so it does not hide what a space chooses to
+  publish: an announcement room can still be followed from an instance whose accounts cannot
+  join, and copies a peer already holds are not taken back.
 - **Events.** A space's events live at its origin and keep the origin's ids on every mirror. The
   origin relays each one, whole, with `POST /spaces/events` (`upsert`, or `delete`, which also
   means the instance has nobody left who may see it), and puts them in the snapshot. One in a
@@ -912,7 +924,8 @@ mirror, exactly as an invite join would have built.
 
 Sharing is per listing and on by default (`federate_opt_out` on the listing); operators can
 turn the whole exchange off with `DISCOVER_FEDERATION=false`, which also makes this instance
-answer `GET /discover` with nothing and refuse every listed join. Only approved
+answer `GET /discover` with nothing and refuse every listed join. A space that lets in only some instances (see "Spaces across instances") is listed only to
+those. Only approved
 listings are shared: a pending or declined application never leaves the instance. A bot's card
 opens the asker's own consent screen (see "Bots of another instance"), and the bot's home
 checks again that it is public. What a peer stores is capped at 100 spaces and 100 bots per
@@ -963,6 +976,7 @@ takes effect where the instance that has to act on it is new enough.
 | Ban appeals (`/spaces/bans/*`, `appeal` in `bans.list`, `member.appeal_deny`) | The routes are missing (`404`): its bans cannot be appealed, and a refused join only says so | Its people cannot send one, and its moderators do not see the appeals in the ban list |
 | Timeouts (`POST /spaces/timeouts`, `timeouts` in the snapshot, `timeout.*` in `/spaces/manage`) | Not sent, and `400` "unknown action": the mirror's moderators are told the instance does not support it | Its people are held to them all the same, but learn it only from the refusal; its moderators cannot time anyone out |
 | Automod rules on words and links (`automod.*` in `/spaces/manage`; `notice` and `until` in a refusal, `automod_warning` in the answer to a message) | `400` "unknown action": the mirror's managers are told the instance does not support it | Its people are held to them all the same and get the reason in English; they are not told of a warning. Its managers cannot see the rules |
+| Which instances a space lets in (`federation_policy`, `federation_instances` in `SpaceInfo`, `space.patch` and an invite's preview, `closed` in the preview, `instances.*` in `/spaces/manage`) | Lets in everyone, as before. Changing it from the mirror is refused, saying the space's instance does not support it | Its people are held to it all the same, but learn it only from the refusal. Its managers can neither see nor change it |
 | Bans that lift themselves (`member.tempban`; `expires_at` in `bans.list`, `until` in `/spaces/bans/own`) | `400` "unknown action", and nobody is banned | They lift all the same; its moderators and the banned person do not see when |
 | Who is in a thread (`POST /spaces/threads/members`, `thread_members` in the snapshot, `thread.*` in `/spaces/manage`) | Not sent, and `400` "unknown action": joining and leaving change the mirror's own copy only, as before, and someone added to a private thread at the origin does not see it on the mirror | The relays are dropped (`404`): its people see a private thread only with Manage Threads, and get no notifications from threads they did not join there. The snapshot heals that at the first resync once it is upgraded |
 | Space events (`POST /spaces/events`, `events` / `events_complete` in the snapshot, `event.*` in `/spaces/manage`) | Not sent: an older origin has none, and creating one from the mirror is refused, saying the space's instance does not support it | The relays are dropped (`404`): its people do not see the events. The snapshot heals that at the first resync once it is upgraded |
@@ -1042,9 +1056,8 @@ uploads made from a mirror, and treating a peer refusal as "this space is gone".
 - **Key gating** on the S2S key endpoints is by signature only (any allowed instance can
   query/claim keys for your users), matching what Matrix does; a stricter "must share a
   room" check is possible with the mapping tables.
-- **Account migration** between instances (Mastodon's "move") and **per-space federation
-  policy** (a space that admits members from this instance only, or from a list of instances)
-  are not built; they are the next layer, see the project tracker.
+- **Account migration** between instances (Mastodon's "move") is not built; see the project
+  tracker.
 
 ## Files
 
