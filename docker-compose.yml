@@ -291,6 +291,8 @@ services:
       # Creating a space from a Discord server template: the API fetches the template from
       # discord.com. false and this instance never contacts Discord for it.
       DISCORD_TEMPLATES: ${DISCORD_TEMPLATES:-true}
+      # Rooms and spaces for people aged 18 and over. Off, nobody here can make or see one.
+      AGE_RESTRICTED_ROOMS: ${AGE_RESTRICTED_ROOMS:-false}
       # Encryption devices unused for this many days are removed (at least 30; 0: never).
       DEVICE_IDLE_DAYS: ${DEVICE_IDLE_DAYS:-90}
       # Voice/video: browsers connect through Caddy, the API talks to LiveKit directly.

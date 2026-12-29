@@ -458,6 +458,18 @@ a PM - a channel's messages keep the origin's ids everywhere.
   takes `federation_policy`, `federation_instances`, `verification_level`, `automod_flags`, `automod_mention_limit`, `birthday_room` and
   `birthday_message`; an older origin ignores them, so a patch of only these gets its `400`
   "no fields to update".
+- **Age restrictions.** `age_restricted` on a room or in `SpaceInfo` means nobody under 18 sees it.
+  Each instance judges its own people, by the date of birth it holds, and sends nobody's age or
+  the answer to anyone: the origin relays such a room to a peer with any member who may view it,
+  as it does for others, and the mirror leaves its minors out when it decides who sees what
+  (`Snapshot.roomPermissions`). A join, and a change to the mark, are checked on the person's own
+  instance before the origin is asked. A marked space is never offered to other instances'
+  Discover. An instance whose operator has these rooms off (`AGE_RESTRICTED_ROOMS`, the default)
+  shows them to none of its people and lets none of them join a marked space. The origin is not
+  told and relays as usual; the mirror answers a message or an edit there with `204` and keeps no
+  copy. Turned on later, history is read from the origin as ever.
+- **Spoiler rooms.** `spoiler` on a room is for clients, which ask before opening it. It keeps
+  nobody out and changes nothing about what is relayed.
 - **Which instances may join.** `federation_policy` and `federation_instances` on a space let in
   anyone, only accounts of its origin, or those and the accounts of listed instances, people and
   bots alike. It comes after the operators' own allow and block lists and can only narrow them.
@@ -977,6 +989,8 @@ takes effect where the instance that has to act on it is new enough.
 | Timeouts (`POST /spaces/timeouts`, `timeouts` in the snapshot, `timeout.*` in `/spaces/manage`) | Not sent, and `400` "unknown action": the mirror's moderators are told the instance does not support it | Its people are held to them all the same, but learn it only from the refusal; its moderators cannot time anyone out |
 | Automod rules on words and links (`automod.*` in `/spaces/manage`; `notice` and `until` in a refusal, `automod_warning` in the answer to a message) | `400` "unknown action": the mirror's managers are told the instance does not support it | Its people are held to them all the same and get the reason in English; they are not told of a warning. Its managers cannot see the rules |
 | Which instances a space lets in (`federation_policy`, `federation_instances` in `SpaceInfo`, `space.patch` and an invite's preview, `closed` in the preview, `instances.*` in `/spaces/manage`) | Lets in everyone, as before. Changing it from the mirror is refused, saying the space's instance does not support it | Its people are held to it all the same, but learn it only from the refusal. Its managers can neither see nor change it |
+| Age restrictions (`age_restricted` on rooms, in `SpaceInfo`, `room.create`, `room.patch`, `space.patch` and an invite's preview). Each instance judges its own people | Not sent: an older origin has none. Setting one from the mirror is refused, saying the space's instance does not support it | **Its members under 18 see these rooms**, and its people can join a marked space at any age; its adults are not asked first |
+| Spoiler rooms (`spoiler` on rooms, in `room.create` and `room.patch`) | Not sent: an older origin has none. Setting one from the mirror is refused, saying the space's instance does not support it | An ordinary room: its people are not asked before it opens |
 | Bans that lift themselves (`member.tempban`; `expires_at` in `bans.list`, `until` in `/spaces/bans/own`) | `400` "unknown action", and nobody is banned | They lift all the same; its moderators and the banned person do not see when |
 | Who is in a thread (`POST /spaces/threads/members`, `thread_members` in the snapshot, `thread.*` in `/spaces/manage`) | Not sent, and `400` "unknown action": joining and leaving change the mirror's own copy only, as before, and someone added to a private thread at the origin does not see it on the mirror | The relays are dropped (`404`): its people see a private thread only with Manage Threads, and get no notifications from threads they did not join there. The snapshot heals that at the first resync once it is upgraded |
 | Space events (`POST /spaces/events`, `events` / `events_complete` in the snapshot, `event.*` in `/spaces/manage`) | Not sent: an older origin has none, and creating one from the mirror is refused, saying the space's instance does not support it | The relays are dropped (`404`): its people do not see the events. The snapshot heals that at the first resync once it is upgraded |
